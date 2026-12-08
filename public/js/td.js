@@ -55,12 +55,12 @@ const TOWERS = {
       { cost: 90, dmg: 40, rate: 1.0, range: 2.9, splash: 1.3 },
       { cost: 160, dmg: 75, rate: 1.15, range: 3.2, splash: 1.5 },
       { cost: 1500, dmg: 180, rate: 1.3, range: 3.6, splash: 1.9 }] },
-  laser: { name: 'Laser', icon: '📡', color: '#e06fd8', desc: 'durchbohrt Linie UND Panzerung',
+  laser: { name: 'Laser', icon: '📡', color: '#e06fd8', desc: 'durchbohrt Linie UND Panzerung – heizt sich am selben Ziel auf und brennt dann einen Anteil der Max-HP weg',
     levels: [
-      { cost: 110, dps: 20, range: 3.4 },
-      { cost: 120, dps: 38, range: 3.7 },
-      { cost: 210, dps: 70, range: 4.0 },
-      { cost: 1600, dps: 170, range: 4.5 }] },
+      { cost: 110, dps: 20, range: 3.4, pct: 0.002 },
+      { cost: 120, dps: 38, range: 3.7, pct: 0.004 },
+      { cost: 210, dps: 70, range: 4.0, pct: 0.007 },
+      { cost: 1600, dps: 170, range: 4.5, pct: 0.012 }] },
   flame: { name: 'Flammenwerfer', icon: '🔥', color: '#e0703a', desc: 'Umkreis + Brennschaden',
     levels: [
       { cost: 85, dps: 16, range: 1.9, burn: 5 },
@@ -610,6 +610,10 @@ function tacticalNuke(x, y, dmg, src) {
   }
 }
 
+// Laser: Sekunden bis zur vollen Hitze, Anteil des Max-HP-Brands an Bossen
+const LASER_HEAT = 3;
+const LASER_BOSS = 0.2;
+
 // Uranmunition (Auto-Lader-Spezialisierung): jeder Treffer verstrahlt leicht
 function irradiate(e, t) {
   e.radDps = Math.min(30, (e.radDps || 0) + 6);
@@ -725,8 +729,12 @@ function stepTower(t, dt) {
 
   if (t.type === 'laser') {
     const target = firstInRange(t, s.range);
+    // Aufheizen: bleibt der Strahl auf demselben Ziel, steigt die Hitze in
+    // LASER_HEAT s auf 100 % – Zielwechsel kühlt ihn wieder ab
+    if (target !== t.target) t.heat = 0;
     t.target = target;
     if (!target) return;
+    t.heat = Math.min(1, (t.heat || 0) + dt / LASER_HEAT);
     t.angle = Math.atan2(target.y - cy, target.x - cx);
     // Strahl durch das Ziel hindurch: alle nahe der Linie treffen
     const len = s.range * 1.7;
@@ -738,7 +746,9 @@ function stepTower(t, dt) {
       if (along < 0 || along > len) continue;
       const dist = Math.abs(px * dy - py * dx);
       if (dist < 0.38 + e.r * 0.5) {
-        damage(e, s.dps * dt, 'laser', false, t);
+        // fester Grundschaden + aufgeheizter Anteil der Max-HP (Bosse nur ⅕)
+        const pct = s.pct * t.heat * (e.boss ? LASER_BOSS : 1);
+        damage(e, (s.dps + e.maxHp * pct) * dt, 'laser', false, t);
         // Brutzel-Funken am Auftreffpunkt
         if (Math.random() < dt * 9) spawnPart({ kind: 'spark', x: e.x, y: e.y - 0.1, vx: (Math.random() - 0.5) * 2, vy: -1 - Math.random(), ttl: 0.25, color: '#ff9ef0' });
       }
@@ -1803,9 +1813,11 @@ function drawTower(t, time) {
   if (t.type === 'laser' && t.target && !t.target.dead && !t.target.escaped) {
     const len = s.range * 1.7 * T;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(t.angle || 0);
-    ctx.strokeStyle = 'rgba(255,110,240,0.85)'; ctx.lineWidth = 3;
+    // je heißer, desto dicker und greller der Strahl
+    const heat = t.heat || 0;
+    ctx.strokeStyle = 'rgba(255,110,240,' + (0.85 - heat * 0.25) + ')'; ctx.lineWidth = 3 + heat * 4;
     ctx.beginPath(); ctx.moveTo(T * 0.3, 0); ctx.lineTo(len, 0); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1 + heat * 1.5;
     ctx.beginPath(); ctx.moveTo(T * 0.3, 0); ctx.lineTo(len, 0); ctx.stroke();
     ctx.restore();
   }
@@ -2394,6 +2406,7 @@ function showUpgpanel(t) {
   if (s.uran) statBits.push('☢️ Uranmunition: Treffer verstrahlen leicht');
   if (t.type === 'improb') statBits.push('verwürfelt 1 Monster pro Schuss (je nur 1×, keine Bosse)');
   if (s.acc) statBits.push('trifft Kleine zu ' + Math.round(s.acc * 100) + '% · Bosse immer, ×' + s.bossMul);
+  if (s.pct) statBits.push((kidsMode ? 'Kitzel-Hitze ' : 'Hitze ') + 'bis ' + (Math.round(s.pct * 1000) / 10) + '% Max-HP/s nach ' + LASER_HEAT + ' s auf einem Ziel (Bosse ⅕)');
   if (s.factor) statBits.push((kidsMode ? 'Zauber ' : 'Hypnose ') + s.dur + ' s · ' + (kidsMode ? 'Schubs ' : 'Biss ') + Math.round(s.factor * 100) + '% seiner Max-HP/s');
   if (s.aud) statBits.push('fesselt ' + s.aud + ' Zuschauer · ' + s.dur + ' s Programm');
   if (s.chain) statBits.push(s.chain + ' Kettenziele', kidsMode
@@ -2631,7 +2644,7 @@ const TIPS = {
   mg: 'Früh billig; mit ⚙️ Auto-Lader daneben wird es eine Kreissäge. 🔩 Wolframkern knackt Panzer.',
   cannon: 'Lange Reichweite – wirkt über mehrere Pfadschleifen. Mit 🧨 Hohlladung DIE Anti-Panzer-Waffe (×4 gegen Panzerung).',
   grenade: 'An Kurven und Doppelpfaden stellen, wo Gruppen dicht laufen. Prallt an Panzerung ab.',
-  laser: 'An lange Geraden bauen – trifft alles auf der Linie und schält nebenbei Panzerung.',
+  laser: 'An lange Geraden bauen – trifft alles auf der Linie und schält nebenbei Panzerung. Bleibt er 3 s am selben Ziel, brennt er einen Anteil der Max-HP weg – stark in hohen Wellen. Zusammen mit ❄️ Vereiser hält er lange genug drauf.',
   flame: 'Der Kegel schwenkt zum nächsten Gegner; Brand wirkt nach. Gegen 🔥 Glutläufer nutzlos.',
   rocket: 'Zielsuchend, verfehlt nie. Mit ☢️ Taktischer Nuke die Endgame-Flächenwaffe.',
   ice: 'Macht keinen Schaden, ist aber Gold wert: an Kurven bremsen, dahinter draufhauen.',

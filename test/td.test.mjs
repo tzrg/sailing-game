@@ -441,6 +441,31 @@ r = await page.evaluate(() => {
 });
 check('Nach der Hypnose geht es weiter · Bosse sind immun', r.moved > 0.5 && r.bossHypno === 0, JSON.stringify(r));
 
+// ---- 6h2) Laser heizt sich auf: Anteil der Max-HP, Bosse nur ⅕ -----------
+r = await page.evaluate(() => {
+  const TD = window.__td;
+  TD.newGame();
+  TD.game.money = 5000;
+  const la = TD.place('laser', 5, 4);
+  la.lvl = 3;
+  const e = window.mkEnemy(5, 5, 1e6);
+  const hp = [];
+  for (let i = 0; i < 100; i++) { TD.update(0.05); if (i % 20 === 19) hp.push(e.hp); }   // 5 s
+  const s = TD.effStats(la);
+  const late = hp[3] - hp[4];   // volle Hitze: dps + pct·MaxHP pro s
+  // Boss: gleiche Lage, nur ⅓ des Max-HP-Brands
+  TD.newGame(); TD.game.money = 5000;
+  const lb = TD.place('laser', 5, 4); lb.lvl = 3;
+  const b = window.mkEnemy(5, 5, 1e6); b.boss = true;
+  for (let i = 0; i < 100; i++) TD.update(0.05);
+  const hb = b.hp;
+  for (let i = 0; i < 20; i++) TD.update(0.05);
+  return { early: 1e6 - hp[0], late, pct: s.pct, dps: s.dps, heat: lb.heat, bossLate: hb - b.hp };
+});
+check('Laser: anfangs kalt, nach 3 s volle Hitze (dps + pct·MaxHP/s)',
+  r.early < r.late * 0.5 && Math.abs(r.late - (r.dps + 1e6 * r.pct)) < r.late * 0.05 && r.heat === 1, JSON.stringify(r));
+check('Laser-Hitze an Bossen nur ⅕', Math.abs(r.bossLate - (r.dps + 1e6 * r.pct / 5)) < r.bossLate * 0.05, JSON.stringify(r));
+
 // ---- 6i) Abschuss-Zähler ----------------------------------------------------
 r = await page.evaluate(() => {
   const TD = window.__td;
