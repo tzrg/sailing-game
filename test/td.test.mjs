@@ -466,6 +466,25 @@ check('Laser: anfangs kalt, nach 3 s volle Hitze (dps + pct·MaxHP/s)',
   r.early < r.late * 0.5 && Math.abs(r.late - (r.dps + 1e6 * r.pct)) < r.late * 0.05 && r.heat === 1, JSON.stringify(r));
 check('Laser-Hitze an Bossen nur ⅕', Math.abs(r.bossLate - (r.dps + 1e6 * r.pct / 5)) < r.bossLate * 0.05, JSON.stringify(r));
 
+// ---- 6h3) Laser-Stapel: jeder weitere Laser aufs selbe Ziel nur 90 % Hitze
+r = await page.evaluate(() => {
+  const TD = window.__td;
+  const run = (n) => {
+    TD.newGame(); TD.game.money = 1e6;
+    const xs = [[5, 4], [6, 4], [4, 4]].slice(0, n);
+    for (const [x, y] of xs) TD.place('laser', x, y).lvl = 3;
+    const e = window.mkEnemy(5, 5, 1e9);
+    for (let i = 0; i < 80; i++) TD.update(0.05);   // aufheizen
+    const h = e.hp;
+    for (let i = 0; i < 20; i++) TD.update(0.05);   // 1 s volle Hitze
+    return h - e.hp;
+  };
+  const s = TD.effStats({ type: 'laser', lvl: 3, x: 0, y: 0 });
+  return { one: run(1), three: run(3), dps: s.dps, pct: s.pct };
+});
+check('Laser-Stapel: 3 Laser = (1 + 0,9 + 0,81) × Hitze', Math.abs(r.three - (3 * r.dps + 1e9 * r.pct * 2.71)) < r.three * 0.03
+  && Math.abs(r.one - (r.dps + 1e9 * r.pct)) < r.one * 0.03, JSON.stringify(r));
+
 // ---- 6i) Abschuss-Zähler ----------------------------------------------------
 r = await page.evaluate(() => {
   const TD = window.__td;

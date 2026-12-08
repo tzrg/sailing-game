@@ -619,6 +619,10 @@ const ZAP_SLOW_ION = 0.5;
 // Laser: Sekunden bis zur vollen Hitze, Anteil des Max-HP-Brands an Bossen
 const LASER_HEAT = 3;
 const LASER_BOSS = 0.2;
+// Mehrere Laser auf demselben Ziel: der n-te bringt nur noch 0,9^(n-1) der
+// Hitze – eine Laser-Armee wirkt höchstens wie ~10 einzelne Laser
+const LASER_STACK = 0.9;
+let laserTick = 0;      // zählt Simulationsschritte, damit jeder Gegner pro Schritt neu zählt
 
 // Uranmunition (Auto-Lader-Spezialisierung): jeder Treffer verstrahlt leicht
 function irradiate(e, t) {
@@ -753,7 +757,9 @@ function stepTower(t, dt) {
       const dist = Math.abs(px * dy - py * dx);
       if (dist < 0.38 + e.r * 0.5) {
         // fester Grundschaden + aufgeheizter Anteil der Max-HP (Bosse nur ⅕)
-        const pct = s.pct * t.heat * (e.boss ? LASER_BOSS : 1);
+        if (e.laserTick !== laserTick) { e.laserTick = laserTick; e.laserN = 0; }
+        const stack = Math.pow(LASER_STACK, e.laserN++);
+        const pct = s.pct * t.heat * (e.boss ? LASER_BOSS : 1) * stack;
         damage(e, (s.dps + e.maxHp * pct) * dt, 'laser', false, t);
         // Brutzel-Funken am Auftreffpunkt
         if (Math.random() < dt * 9) spawnPart({ kind: 'spark', x: e.x, y: e.y - 0.1, vx: (Math.random() - 0.5) * 2, vy: -1 - Math.random(), ttl: 0.25, color: '#ff9ef0' });
@@ -1151,6 +1157,7 @@ function update(dt) {
   // Türme & Schüsse. Rückwärts über den Live-Array: stepShot darf neue
   // Schüsse pushen (Säurepfütze aus der Flasche, Explosions-Visuals) – mit
   // shots.filter(...) gingen die während des Durchlaufs gepushten verloren.
+  laserTick++;
   for (const t of towers) stepTower(t, dt);
   for (let i = shots.length - 1; i >= 0; i--) {
     if (stepShot(shots[i], dt)) shots.splice(i, 1);
@@ -2412,7 +2419,7 @@ function showUpgpanel(t) {
   if (s.uran) statBits.push('☢️ Uranmunition: Treffer verstrahlen leicht');
   if (t.type === 'improb') statBits.push('verwürfelt 1 Monster pro Schuss (je nur 1×, keine Bosse)');
   if (s.acc) statBits.push('trifft Kleine zu ' + Math.round(s.acc * 100) + '% · Bosse immer, ×' + s.bossMul);
-  if (s.pct) statBits.push((kidsMode ? 'Kitzel-Hitze ' : 'Hitze ') + 'bis ' + (Math.round(s.pct * 1000) / 10) + '% Max-HP/s nach ' + LASER_HEAT + ' s auf einem Ziel (Bosse ⅕)');
+  if (s.pct) statBits.push((kidsMode ? 'Kitzel-Hitze ' : 'Hitze ') + 'bis ' + (Math.round(s.pct * 1000) / 10) + '% Max-HP/s nach ' + LASER_HEAT + ' s auf einem Ziel (Bosse ⅕; jeder weitere Laser aufs selbe Ziel nur 90%)');
   if (s.factor) statBits.push((kidsMode ? 'Zauber ' : 'Hypnose ') + s.dur + ' s · ' + (kidsMode ? 'Schubs ' : 'Biss ') + Math.round(s.factor * 100) + '% seiner Max-HP/s');
   if (s.aud) statBits.push('fesselt ' + s.aud + ' Zuschauer · ' + s.dur + ' s Programm');
   if (s.chain) statBits.push(s.chain + ' Kettenziele', kidsMode
@@ -2650,7 +2657,7 @@ const TIPS = {
   mg: 'Früh billig; mit ⚙️ Auto-Lader daneben wird es eine Kreissäge. 🔩 Wolframkern knackt Panzer.',
   cannon: 'Lange Reichweite – wirkt über mehrere Pfadschleifen. Mit 🧨 Hohlladung DIE Anti-Panzer-Waffe (×4 gegen Panzerung).',
   grenade: 'An Kurven und Doppelpfaden stellen, wo Gruppen dicht laufen. Prallt an Panzerung ab.',
-  laser: 'An lange Geraden bauen – trifft alles auf der Linie und schält nebenbei Panzerung. Bleibt er 3 s am selben Ziel, brennt er einen Anteil der Max-HP weg – stark in hohen Wellen. Zusammen mit ❄️ Vereiser hält er lange genug drauf.',
+  laser: 'An lange Geraden bauen – trifft alles auf der Linie und schält nebenbei Panzerung. Bleibt er 3 s am selben Ziel, brennt er einen Anteil der Max-HP weg – stark in hohen Wellen. Zusammen mit ❄️ Vereiser hält er lange genug drauf. Mehrere Laser auf ein Ziel: jeder weitere heizt nur noch 90% – verteilen lohnt.',
   flame: 'Der Kegel schwenkt zum nächsten Gegner; Brand wirkt nach. Gegen 🔥 Glutläufer nutzlos.',
   rocket: 'Zielsuchend, verfehlt nie. Mit ☢️ Taktischer Nuke die Endgame-Flächenwaffe.',
   ice: 'Macht keinen Schaden, ist aber Gold wert: an Kurven bremsen, dahinter draufhauen.',
