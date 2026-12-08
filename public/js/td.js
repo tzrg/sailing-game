@@ -79,7 +79,7 @@ const TOWERS = {
       { cost: 60, slow: 0.45, range: 2.4 },
       { cost: 110, slow: 0.55, range: 2.8 },
       { cost: 900, slow: 0.68, range: 3.3 }] },
-  tesla: { name: 'Blitzturm', icon: '⚡', color: '#ffe66e', desc: 'Kettenblitz springt von Gegner zu Gegner – Geblitzte sind 3 s statisch aufgeladen: −25% Tempo und +30% Kinetik-Schaden',
+  tesla: { name: 'Blitzturm', icon: '⚡', color: '#ffe66e', desc: 'Kettenblitz springt von Gegner zu Gegner – Geblitzte sind 3 s statisch aufgeladen: −25% Tempo (ionisiert −50%) und +30% Kinetik-Schaden',
     levels: [
       { cost: 120, dmg: 28, rate: 1.1, range: 2.7, chain: 3 },
       { cost: 130, dmg: 50, rate: 1.25, range: 3.0, chain: 4 },
@@ -168,7 +168,7 @@ const TOWERS = {
 // ---- Spezialisierungen: exklusive Entweder-oder-Wahl pro Turm --------------
 const AMMO_SPECS = [
   { key: 'fire', icon: '🔥', name: 'Brandmarkierer', cost: 90, desc: '+50% Feuerschaden auf Getroffene (4s)' },
-  { key: 'shock', icon: '⚡', name: 'Ionisiert', cost: 90, desc: '+50% Blitzschaden auf Getroffene (4s)' },
+  { key: 'shock', icon: '⚡', name: 'Ionisiert', cost: 90, desc: '+50% Blitzschaden auf Getroffene (4s) – geblitzte Ionisierte laufen −50% statt −25%' },
   { key: 'tungsten', icon: '🔩', name: 'Wolframkern', cost: 90, desc: '+60% Schaden, extrem panzerbrechend' },
 ];
 const SPECS = {
@@ -464,8 +464,10 @@ function stepEnemy(e, dt) {
     if (e.dazeT <= 0) e.dazeCd = 2.5;
     return;
   }
-  // Statisch aufgeladen (Blitztreffer): ein Viertel langsamer
-  const spd = e.speed * (1 - e.slowF) * (e.zapT > 0 ? 0.75 : 1);
+  // Statisch aufgeladen (Blitztreffer): ein Viertel langsamer – ist er
+  // zusätzlich ionisiert (MG/Kanone mit ⚡-Munition), sogar halb so schnell
+  const zapF = e.zapT > 0 ? (e.vulnShock > 0 ? ZAP_SLOW_ION : ZAP_SLOW) : 0;
+  const spd = e.speed * (1 - e.slowF) * (1 - zapF);
   e.frac += spd * dt;
   while (e.frac >= 1) {
     e.frac -= 1; e.pathI++;
@@ -609,6 +611,10 @@ function tacticalNuke(x, y, dmg, src) {
       vx: (Math.random() - 0.5) * 0.4, vy: -0.7 - Math.random() * 0.5, ttl: 1.0 + Math.random() * 0.5, size: 0.22 + Math.random() * 0.16 });
   }
 }
+
+// Blitz-Lähmung: Tempo-Malus für Aufgeladene, ionisiert stärker
+const ZAP_SLOW = 0.25;
+const ZAP_SLOW_ION = 0.5;
 
 // Laser: Sekunden bis zur vollen Hitze, Anteil des Max-HP-Brands an Bossen
 const LASER_HEAT = 3;
@@ -1297,7 +1303,7 @@ function tInfo(type) { return kidsMode && KIDS_FULL[type] ? KIDS_FULL[type] : TO
 const KIDS_SPECS = {
   mg: {
     fire: { icon: '🌶️', name: 'Chili-Pulver', desc: '+50% Stink-Schaden auf Getroffene (4 s)' },
-    shock: { icon: '🪶', name: 'Kitzel-Staub', desc: '+50% Juckpulver-Schaden auf Getroffene (4 s)' },
+    shock: { icon: '🪶', name: 'Kitzel-Staub', desc: '+50% Juckpulver-Schaden auf Getroffene (4 s) – juckt es dann, kriechen sie nur noch halb so schnell' },
     tungsten: { icon: '🎱', name: 'Murmelkern', desc: '+60% Schaden, knackt sogar Ritterrüstungen' },
   },
   grenade: {
@@ -2410,8 +2416,8 @@ function showUpgpanel(t) {
   if (s.factor) statBits.push((kidsMode ? 'Zauber ' : 'Hypnose ') + s.dur + ' s · ' + (kidsMode ? 'Schubs ' : 'Biss ') + Math.round(s.factor * 100) + '% seiner Max-HP/s');
   if (s.aud) statBits.push('fesselt ' + s.aud + ' Zuschauer · ' + s.dur + ' s Programm');
   if (s.chain) statBits.push(s.chain + ' Kettenziele', kidsMode
-    ? 'Juckende: 3 s −25% Tempo · +30% von Pfeilen & Kartoffeln'
-    : '⚡ Geblitzte: 3 s −25% Tempo · +30% Kinetik-Schaden');
+    ? 'Juckende: 3 s −25% Tempo (mit Kitzel-Staub −50%) · +30% von Pfeilen & Kartoffeln'
+    : '⚡ Geblitzte: 3 s −25% Tempo (ionisiert −50%) · +30% Kinetik-Schaden');
   if (s.cone) statBits.push('Kegel ' + Math.round(s.cone * 2 * 180 / Math.PI) + '°');
   if (s.gold) statBits.push('+' + s.gold + ' 💰 alle ' + s.interval + ' s');
   if (s.pool) statBits.push('Pfütze ' + (Math.round(s.pool * 100) / 100) + ' · ' + (Math.round(s.dur * 10) / 10) + ' s');
@@ -2648,7 +2654,7 @@ const TIPS = {
   flame: 'Der Kegel schwenkt zum nächsten Gegner; Brand wirkt nach. Gegen 🔥 Glutläufer nutzlos.',
   rocket: 'Zielsuchend, verfehlt nie. Mit ☢️ Taktischer Nuke die Endgame-Flächenwaffe.',
   ice: 'Macht keinen Schaden, ist aber Gold wert: an Kurven bremsen, dahinter draufhauen.',
-  tesla: 'Stark gegen Pulks – der Blitz springt weiter, und Geblitzte sind 3 s langsamer und nehmen +30% Kinetik. Vor MG/Kanone/Railgun stellen! ⚡ Geerdete lachen nur darüber.',
+  tesla: 'Stark gegen Pulks – der Blitz springt weiter, und Geblitzte sind 3 s langsamer und nehmen +30% Kinetik. Vor MG/Kanone/Railgun stellen! Ein MG mit ⚡ Ionisiert daneben verdoppelt die Bremse (−50%). ⚡ Geerdete lachen nur darüber.',
   ray: 'Verstrahlung bleibt für immer und ignoriert Panzerung – vorne markieren, hinten sterben lassen.',
   loader: 'Passiv! Direkt neben MG, Kanone oder Railgun stellen – nur der beste Lader daneben zählt. ☢️ Uranmunition verstrahlt nebenbei, 🧪 Treibladung verlängert die Reichweite.',
   volt: 'Passiv! Neben Blitzturm, Railgun oder Laser stellen – Schaden rauf. ⚡ Überspannung lohnt bei Blitz UND Railgun.',
