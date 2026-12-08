@@ -91,7 +91,7 @@ const TOWERS = {
       { cost: 120, charge: 7, cap: 48, range: 2.6 },
       { cost: 210, charge: 12, cap: 85, range: 2.9 },
       { cost: 1500, charge: 24, cap: 170, range: 3.3 }] },
-  gift: { name: 'Säureschleuder', icon: '🧪', color: '#8ad84a', desc: 'hinterlässt ätzende Säurepfützen – die Säure frisst auch Panzerung an',
+  gift: { name: 'Säureschleuder', icon: '🧪', color: '#8ad84a', desc: 'hinterlässt ätzende Säurepfützen – die Säure frisst auch Panzerung an, Angeätzte nehmen 3 s +40% Laserschaden (Königswasser +60%)',
     levels: [
       { cost: 95, dps: 13, rate: 0.45, range: 3.0, pool: 0.95, dur: 4 },
       { cost: 105, dps: 25, rate: 0.5, range: 3.3, pool: 1.1, dur: 4.5 },
@@ -157,7 +157,7 @@ const TOWERS = {
       { cost: 130, dur: 2.0, aud: 3, range: 2.9 },
       { cost: 230, dur: 2.5, aud: 4, range: 3.2 },
       { cost: 1500, dur: 3.4, aud: 6, range: 3.6 }] },
-  command: { name: 'Kommandozentrale', icon: '🛰️', color: '#c0c8e8', desc: 'schaltet ☢️ Nuke + 🛰️ Orbital-Laser frei (je 1× pro Welle, gegen Bosse 3× und durch jede Panzerung) – endlos ausbaubar, jede Stufe teurer und stärker',
+  command: { name: 'Kommandozentrale', icon: '🛰️', color: '#c0c8e8', desc: 'schaltet ☢️ Nuke + 🛰️ Orbital-Laser frei (je 1× pro Welle, gegen Bosse 3× und durch jede Panzerung; nach der Nuke glüht alles 6 s: Laser stapeln ohne Abzug) – endlos ausbaubar, jede Stufe teurer und stärker',
     levels: [
       { cost: 400, nuke: 340, beam: 600, brad: 1.25 },
       { cost: 300, nuke: 520, beam: 950, brad: 1.45 },
@@ -185,7 +185,7 @@ const SPECS = {
   rocket: [
     { key: 'dmg', icon: '💥', name: 'Gefechtskopf', cost: 130, desc: '+50% Schaden', mod: (s) => { s.dmg *= 1.5; } },
     { key: 'range', icon: '🔭', name: 'Booster', cost: 130, desc: '+1,0 Reichweite', mod: (s) => { s.range += 1.0; } },
-    { key: 'tnuke', icon: '☢️', name: 'Taktische Nuke', cost: 1200, desc: 'Sprengkopf: 6× Schaden im Zentrum, nach außen stark abnehmend, Radius 2,3' },
+    { key: 'tnuke', icon: '☢️', name: 'Taktische Nuke', cost: 1200, desc: 'Sprengkopf: 6× Schaden im Zentrum, nach außen stark abnehmend, Radius 2,3 – Getroffene glühen 2 s (Laser ohne Stapel-Abzug)' },
   ],
   tesla: [
     { key: 'chain', icon: '🕸️', name: 'Mehr Ziele', cost: 120, desc: '+2 Kettenziele', mod: (s) => { s.chain += 2; } },
@@ -422,6 +422,8 @@ function stepEnemy(e, dt) {
   if (e.slowT > 0) e.slowT -= dt; else e.slowF = 0;
   if (e.vulnFire > 0) e.vulnFire -= dt;
   if (e.vulnShock > 0) e.vulnShock -= dt;
+  if (e.etchT > 0) e.etchT -= dt;
+  if (e.glowT > 0) e.glowT -= dt;
   if (e.windCd > 0) e.windCd -= dt;
   if (e.dazeCd > 0) e.dazeCd -= dt;
   if (e.zapT > 0) e.zapT -= dt;
@@ -486,6 +488,7 @@ function damage(e, amt, type = 'kinetic', ap = false, src = null) {
   if (e.resist === type) amt *= 0.1;   // Resistenzler: nur 10% vom eigenen Element
   if (type === 'fire' && e.vulnFire > 0) amt *= 1.5;
   if (type === 'shock' && e.vulnShock > 0) amt *= 1.5;
+  if (type === 'laser' && e.etchT > 0) amt *= e.etchAcid ? ETCH_AMP_ACID : ETCH_AMP;   // angeätzt
   if (type === 'kinetic' && e.zapT > 0) amt *= 1.3;   // statisch aufgeladen
   if (e.armorHp > 0) {
     let mult = 0.25;
@@ -599,6 +602,7 @@ function tacticalNuke(x, y, dmg, src) {
     if (d > R + e.r) continue;
     const f = Math.pow(1 - clamp(d / (R + e.r), 0, 1), 2);
     damage(e, dmg * 6 * f, 'explosive', false, src);
+    e.glowT = Math.max(e.glowT || 0, GLOW_TNUKE);
   }
   shots.push({ kind: 'tnuke', x, y, r: R, t: 0, ttl: 0.7 });
   game.shakeT = Math.max(game.shakeT, 0.25);
@@ -622,7 +626,11 @@ const LASER_BOSS = 0.2;
 // Mehrere Laser auf demselben Ziel: der n-te bringt nur noch 0,9^(n-1) der
 // Hitze – eine Laser-Armee wirkt höchstens wie ~10 einzelne Laser
 const LASER_STACK = 0.9;
-let laserTick = 0;      // zählt Simulationsschritte, damit jeder Gegner pro Schritt neu zählt
+let laserTick = 0;
+// 🧪 Angeätzt (Säurepfütze): nimmt mehr Laserschaden, mit Königswasser noch mehr
+const ETCH_T = 3, ETCH_AMP = 1.4, ETCH_AMP_ACID = 1.6;
+// ☢️ Glühen nach einer Nuke: Laser stapeln ohne 90%-Abzug
+const GLOW_NUKE = 6, GLOW_TNUKE = 2;      // zählt Simulationsschritte, damit jeder Gegner pro Schritt neu zählt
 
 // Uranmunition (Auto-Lader-Spezialisierung): jeder Treffer verstrahlt leicht
 function irradiate(e, t) {
@@ -758,7 +766,7 @@ function stepTower(t, dt) {
       if (dist < 0.38 + e.r * 0.5) {
         // fester Grundschaden + aufgeheizter Anteil der Max-HP (Bosse nur ⅕)
         if (e.laserTick !== laserTick) { e.laserTick = laserTick; e.laserN = 0; }
-        const stack = Math.pow(LASER_STACK, e.laserN++);
+        const stack = e.glowT > 0 ? (e.laserN++, 1) : Math.pow(LASER_STACK, e.laserN++);   // Glühende: kein Abzug
         const pct = s.pct * t.heat * (e.boss ? LASER_BOSS : 1) * stack;
         damage(e, (s.dps + e.maxHp * pct) * dt, 'laser', false, t);
         // Brutzel-Funken am Auftreffpunkt
@@ -1037,7 +1045,12 @@ function stepShot(sh, dt) {
     // Säurepfütze: ätzt alle, die drin stehen
     for (const e of enemies) {
       if (e.dead || e.escaped) continue;
-      if (Math.hypot(e.x - sh.x, e.y - sh.y) <= sh.r + e.r * 0.5) damage(e, sh.dps * dt, 'poison', sh.acid ? 'acid' : false, sh.src);
+      if (Math.hypot(e.x - sh.x, e.y - sh.y) <= sh.r + e.r * 0.5) {
+        damage(e, sh.dps * dt, 'poison', sh.acid ? 'acid' : false, sh.src);
+        // angeätzt: Laser brennen tiefer (Königswasser-Ätzung hält, solange sie läuft)
+        e.etchAcid = sh.acid || (e.etchT > 0 && e.etchAcid);
+        e.etchT = ETCH_T;
+      }
     }
     if (Math.random() < dt * 8) spawnPart({ kind: 'bubble', x: sh.x + (Math.random() - 0.5) * sh.r * 1.4, y: sh.y + (Math.random() - 0.5) * sh.r * 1.0, vx: 0, vy: -0.4, ttl: 0.5 });
     return sh.t >= sh.ttl;
@@ -1238,6 +1251,7 @@ function fireNuke() {
   for (const e of enemies) {
     if (e.dead || e.escaped) continue;
     superDamage(e, s.nuke, 'explosive', c);
+    e.glowT = GLOW_NUKE;   // glüht nach: Laser stapeln ohne Abzug
     spawnPart({ kind: 'shock', x: e.x, y: e.y, r: 1.0, ttl: 0.4, color: '#ffd8a0' });
   }
   // Feuerball, Pilzstiel und -wolke über der Feldmitte
@@ -1390,7 +1404,7 @@ const KIDS_TIPS = {
   railgun: 'Der Riesen-Schreck: trifft die ganz Großen immer, 3× Schaden, durch jede Rüstung. Kleine flutschen oft durch.',
   hypno: 'Verzauberte stehen still und schubsen Nachbarn – je fetter das Opfer, desto doller.',
   tv: 'Hält die Vordersten vor der Kill-Zone fest, während die Türme dahinter arbeiten. Niemand hängt ewig: nach der Vorstellung ist jeder kurz immun.',
-  gift: 'Pfützen liegen auf dem Weg – wer durchläuft, kriegt Bauchweh. Länge vor Fläche an Engstellen.',
+  gift: 'Pfützen liegen auf dem Weg – wer durchläuft, kriegt Bauchweh und kichert 3 s lang mehr über den Laserpointer. Länge vor Fläche an Engstellen.',
   wind: 'Föhnt den Vordersten zurück (¾-Regel: niemand hängt ewig fest). Gut vor der Kill-Zone.',
   gold: 'Früh gebaut zahlt es sich über die Wellen aus. In eine ruhige Ecke stellen.',
   command: 'Schaltet 🪅 Riesen-Piñata und 🚿 Mega-Wasserstrahl frei (je 1× pro Welle, gegen die ganz Großen 3× und durch jede Rüstung). Endlos ausbaubar – jede weitere Stufe kostet ein Vermögen.',
@@ -2002,6 +2016,8 @@ function drawEnemy(e, time) {
   // Verwundbarkeits-Markierungen (Spezialmunition)
   if (e.vulnFire > 0) { ctx.strokeStyle = 'rgba(255,140,50,0.9)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(cx, cy + wob, e.r * T * 1.35, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
   if (e.vulnShock > 0) { ctx.strokeStyle = 'rgba(120,180,255,0.9)'; ctx.setLineDash([2, 4]); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(cx, cy + wob, e.r * T * 1.5, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+  if (e.etchT > 0) { ctx.strokeStyle = e.etchAcid ? 'rgba(200,255,90,0.95)' : 'rgba(150,220,80,0.85)'; ctx.setLineDash([1, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy + wob, e.r * T * 1.65, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+  if (e.glowT > 0) { ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 10); ctx.fillStyle = '#ffb04a'; ctx.beginPath(); ctx.arc(cx, cy + wob, e.r * T * 1.25, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
   if (e.burnT > 0) { ctx.font = (T * 0.3) + 'px system-ui'; ctx.textAlign = 'center'; fText('🔥', cx, cy - e.r * T - T * 0.12); }
   if (e.zapT > 0) {
     // statisch aufgeladen: zuckendes ⚡ überm linken Ohr
@@ -2657,7 +2673,7 @@ const TIPS = {
   mg: 'Früh billig; mit ⚙️ Auto-Lader daneben wird es eine Kreissäge. 🔩 Wolframkern knackt Panzer.',
   cannon: 'Lange Reichweite – wirkt über mehrere Pfadschleifen. Mit 🧨 Hohlladung DIE Anti-Panzer-Waffe (×4 gegen Panzerung).',
   grenade: 'An Kurven und Doppelpfaden stellen, wo Gruppen dicht laufen. Prallt an Panzerung ab.',
-  laser: 'An lange Geraden bauen – trifft alles auf der Linie und schält nebenbei Panzerung. Bleibt er 3 s am selben Ziel, brennt er einen Anteil der Max-HP weg – stark in hohen Wellen. Zusammen mit ❄️ Vereiser hält er lange genug drauf. Mehrere Laser auf ein Ziel: jeder weitere heizt nur noch 90% – verteilen lohnt.',
+  laser: 'An lange Geraden bauen – trifft alles auf der Linie und schält nebenbei Panzerung. Bleibt er 3 s am selben Ziel, brennt er einen Anteil der Max-HP weg – stark in hohen Wellen. Zusammen mit ❄️ Vereiser hält er lange genug drauf. Mehrere Laser auf ein Ziel: jeder weitere heizt nur noch 90% – verteilen lohnt. 🧪 Säure darunter (+40%) und ☢️ Nuke-Glühen (kein Abzug) boosten ihn.',
   flame: 'Der Kegel schwenkt zum nächsten Gegner; Brand wirkt nach. Gegen 🔥 Glutläufer nutzlos.',
   rocket: 'Zielsuchend, verfehlt nie. Mit ☢️ Taktischer Nuke die Endgame-Flächenwaffe.',
   ice: 'Macht keinen Schaden, ist aber Gold wert: an Kurven bremsen, dahinter draufhauen.',
@@ -2671,10 +2687,10 @@ const TIPS = {
   railgun: 'Der Boss-Killer: trifft Bosse immer, 3× Schaden, durch jede Panzerung. Kleine verfehlt sie oft.',
   hypno: 'Hypnotisierte stehen still und beißen Nachbarn – je fetter das Opfer, desto härter der Biss.',
   tv: 'Hält die Vordersten vor der Kill-Zone fest, während die Türme dahinter arbeiten. Niemand hängt ewig: nach dem Programm ist jeder kurz immun.',
-  gift: 'Pfützen liegen auf dem Weg und ätzen jeden, der durchläuft – Säure frisst auch Panzerung (🧫 Königswasser ×2,5). Länge vor Fläche an Engstellen.',
+  gift: 'Pfützen liegen auf dem Weg und ätzen jeden, der durchläuft – Säure frisst auch Panzerung (🧫 Königswasser ×2,5). Angeätzte nehmen 3 s +40% Laserschaden (Königswasser +60%) – Pfützen in die Laserlinie legen! Länge vor Fläche an Engstellen.',
   wind: 'Verzögert den Vordersten (¾-Regel: niemand hängt ewig fest). Gut vor der Kill-Zone.',
   gold: 'Früh gebaut zahlt sie sich über die Wellen aus. In eine ruhige Ecke stellen.',
-  command: 'Schaltet ☢️ Nuke und 🛰️ Orbital-Laser frei (je 1× pro Welle, gegen Bosse 3× und durch jede Panzerung). Endlos ausbaubar – jede weitere Stufe kostet ein Vermögen.',
+  command: 'Schaltet ☢️ Nuke und 🛰️ Orbital-Laser frei (je 1× pro Welle, gegen Bosse 3× und durch jede Panzerung). Tipp: Nuke zünden, wenn das Boss-Rudel in der Laser-Zone ist – 6 s lang heizen alle Laser ohne Abzug. Endlos ausbaubar – jede weitere Stufe kostet ein Vermögen.',
 };
 const MAINSTAT = {
   mg: ['dmg', 'Schaden'], cannon: ['dmg', 'Schaden'], grenade: ['dmg', 'Schaden'],

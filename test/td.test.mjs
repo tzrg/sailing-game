@@ -485,6 +485,46 @@ r = await page.evaluate(() => {
 check('Laser-Stapel: 3 Laser = (1 + 0,9 + 0,81) × Hitze', Math.abs(r.three - (3 * r.dps + 1e9 * r.pct * 2.71)) < r.three * 0.03
   && Math.abs(r.one - (r.dps + 1e9 * r.pct)) < r.one * 0.03, JSON.stringify(r));
 
+// ---- 6h4) Laser-Boost: Säure macht anfällig, Nuke-Glühen hebt den Stapel-Abzug auf
+r = await page.evaluate(() => {
+  const TD = window.__td;
+  // Säurepfütze direkt setzen, Gegner drin -> angeätzt
+  TD.newGame(); TD.game.money = 1e6;
+  const e = window.mkEnemy(5, 5, 1e6);
+  TD.shots.push({ kind: 'pool', x: 5.5, y: 5.5, r: 0.9, dps: 0, t: 0, ttl: 1, src: null, acid: false });
+  TD.update(0.05);
+  const etch = e.etchT, etchAcid = !!e.etchAcid;
+  // Laserschaden angeätzt vs. normal (gleiche Lage, ohne Hitze: nur Grundschaden)
+  const laserRun = (etched, acid) => {
+    TD.newGame(); TD.game.money = 1e6;
+    const la = TD.place('laser', 5, 4); la.lvl = 3;
+    const v = window.mkEnemy(5, 5, 1e9);
+    if (etched) { v.etchT = 99; v.etchAcid = acid; }
+    TD.update(0.05);
+    return 1e9 - v.hp;
+  };
+  const plain = laserRun(false), etched = laserRun(true, false), royal = laserRun(true, true);
+  // Nuke: alle glühen 6 s, Laser stapeln dann ohne Abzug
+  TD.newGame(); TD.game.money = 1e6;
+  TD.place('command', 0, 3);
+  const xs = [[5, 4], [6, 4], [4, 4]];
+  for (const [x, y] of xs) TD.place('laser', x, y).lvl = 3;
+  const g = window.mkEnemy(5, 5, 1e12);
+  for (let i = 0; i < 80; i++) TD.update(0.05);   // aufheizen
+  let h = g.hp; for (let i = 0; i < 20; i++) TD.update(0.05);
+  const stacked = h - g.hp;
+  TD.fireNuke();
+  const glow = g.glowT;
+  h = g.hp; for (let i = 0; i < 20; i++) TD.update(0.05);
+  const glowing = h - g.hp;
+  return { etch, etchAcid, plain, etched, royal, glow, stacked, glowing };
+});
+check('Säurepfütze ätzt an (3 s)', r.etch > 2.8 && !r.etchAcid, JSON.stringify(r));
+check('Angeätzte: Laser +40% · Königswasser +60%',
+  Math.abs(r.etched / r.plain - 1.4) < 0.02 && Math.abs(r.royal / r.plain - 1.6) < 0.02, JSON.stringify(r));
+check('Nuke: 6 s Glühen, 3 Laser ohne Abzug (×3/2,71)',
+  r.glow > 5.9 && Math.abs(r.glowing / r.stacked - 3 / 2.71) < 0.03, JSON.stringify(r));
+
 // ---- 6i) Abschuss-Zähler ----------------------------------------------------
 r = await page.evaluate(() => {
   const TD = window.__td;
