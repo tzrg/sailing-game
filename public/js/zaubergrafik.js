@@ -10,6 +10,7 @@ import * as T from './vendor/three.js';
 import * as Mod from './zaubermodelle.js';
 
 const FUNKEN = 240, FLOCKEN = 170;
+const NACHSICHT = 0.1;          // Meter, um die ein gesuchtes Ding "hinter" dem Boden liegen darf
 
 // Tiefenvergleich, für alle Materialien gemeinsam
 const TIEFE = {
@@ -22,7 +23,7 @@ float zSicht(vec2 uv, float z) {
   vec2 t = texture2D(tTiefe, uv).rg;
   float echt = dot(t, vec2(255.0, 65280.0)) * tMeter;
   if (echt < 0.05) return 1.0;
-  float luft = 0.04 + 0.035 * echt;
+  float luft = 0.04 + 0.035 * echt + uDurch;     // uDurch < 0.5: Nachsicht bei verrauschter Tiefe
   return 1.0 - smoothstep(luft, luft * 1.9, z - echt);
 }
 void zVerdecken() {
@@ -114,12 +115,12 @@ export class Grafik {
     const W = this.welt, m = this.extra = {};
     // unsichtbarer Boden, auf dem nur der Schatten zu sehen ist
     const flach = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    m.boden = new T.Mesh(flach, verdeckbar(new T.ShadowMaterial({ opacity: 0.36 })));
+    m.boden = new T.Mesh(flach, verdeckbar(new T.ShadowMaterial({ opacity: 0.36, depthWrite: false })));
     m.boden.scale.setScalar(9); m.boden.receiveShadow = true; m.boden.renderOrder = -2; W.add(m.boden);
     const fleck = Mod.lichtpunkt();
     this.vorlage('fleck', new T.Mesh(flach, new T.MeshBasicMaterial({ color: 0x000000, map: fleck, transparent: true, opacity: 0.55, depthWrite: false })));
     this.vorlagen.fleck.renderOrder = -1;
-    const ablage = new T.Mesh(flach, new T.ShadowMaterial({ opacity: 0.36 })); ablage.receiveShadow = true; ablage.renderOrder = -2;
+    const ablage = new T.Mesh(flach, new T.ShadowMaterial({ opacity: 0.36, depthWrite: false })); ablage.receiveShadow = true; ablage.renderOrder = -2;
     this.vorlage('ablage', ablage);
 
     const punkte = (n, mat) => {
@@ -129,6 +130,11 @@ export class Grafik {
       const p = new T.Points(g, verdeckbar(mat)); p.frustumCulled = false; W.add(p); return p;
     };
     m.flocken = punkte(FLOCKEN, new T.PointsMaterial({ size: 0.028, map: Mod.flockenBild(), transparent: true, depthWrite: false, opacity: 0.9 }));
+    // Schein um versteckte Dinge: deckend golden (sichtbar auf hellem Grund)
+    // und zusätzlich leuchtend (sichtbar auf dunklem Grund)
+    m.glutA = punkte(24, new T.PointsMaterial({ size: 0.42, color: 0xffb020, map: fleck, transparent: true, depthWrite: false, opacity: 0.95, toneMapped: false }));
+    m.glutB = punkte(24, new T.PointsMaterial(leuchtend({ size: 0.6, color: 0xffd060, map: fleck })));
+    m.glutA.material.zDurch.value = m.glutB.material.zDurch.value = NACHSICHT * 2.5;
     m.funken = punkte(FUNKEN, new T.PointsMaterial(leuchtend({ size: 0.075, map: fleck, vertexColors: true })));
 
     // Lichterkette am Baum: Birnchen und Lichthof
@@ -213,7 +219,7 @@ export class Grafik {
     TIEFE.tBild.value.set(...this.bildGroesse());
     const m = this.extra, L = this.licht;
     m.boden.visible = !sim; m.boden.position.set(kam.pos[0], bodenY + 0.002, kam.pos[2]);
-    for (const n of ['flocken', 'funken', 'birnen', 'hof', 'schein', 'sternhof']) m[n].visible = false;
+    for (const n of ['flocken', 'funken', 'glutA', 'glutB', 'birnen', 'hof', 'schein', 'sternhof']) m[n].visible = false;
     // Schattenbereich folgt dem Kind, leicht in Blickrichtung
     const s = this.sonne, z = s.target.position;
     z.set(kam.pos[0] - kam.b[0] * 1.2, bodenY + 0.4, kam.pos[2] - kam.b[2] * 1.2);
@@ -245,7 +251,7 @@ export class Grafik {
     if (art !== e.art) this.kleide(e, art);
     if (art === 'eigen') {
       for (const t of e.teile) {
-        const m = t.eigen; m.zDurch.value = o.durch ? 1 : 0;
+        const m = t.eigen; m.zDurch.value = o.durch ? 1 : o.glut ? NACHSICHT : 0;
         if (m.emissive) { m.emissive.copy(t.mat.emissive).lerp(GLANZ, o.glanz || 0); m.emissiveIntensity = t.mat.emissiveIntensity * (1 - (o.glanz || 0)) + (o.glanz || 0) * 0.7; }
       }
     } else if (art === 'farbe') { e.farbe.color.set(o.farbe); e.farbe.opacity = o.alpha ?? 1; e.farbe.transparent = e.farbe.opacity < 1; }
@@ -274,6 +280,22 @@ export class Grafik {
     m.birnen.instanceColor.needsUpdate = true; m.hof.geometry.attributes.color.needsUpdate = true;
     m.schein.visible = true; m.schein.position.set(matrix[12], matrix[13] + 0.7, matrix[14]); m.schein.intensity = 0.55;
     if (spitze) { m.sternhof.visible = true; m.sternhof.position.set(...spitze); m.sternhof.material.opacity = 0.6 + 0.2 * Math.sin(t * 3); }
+  }
+  // Schein um noch nicht gefundene Dinge, pulsierend
+  glut(orte, t, auge) {
+    const m = this.extra, n = Math.min(24, orte.length);
+    for (const p of [m.glutA, m.glutB]) {
+      p.visible = n > 0;
+      for (let i = 0; i < n; i++) {
+        // etwas hinter das Ding rücken, damit der Schein es nicht überdeckt
+        const o = orte[i], d = [0, 1, 2].map((k) => o[k] - auge[k]), f = 0.13 / (Math.hypot(...d) || 1);
+        p.geometry.attributes.position.setXYZ(i, o[0] + d[0] * f, o[1] + d[1] * f, o[2] + d[2] * f);
+      }
+      p.geometry.setDrawRange(0, n); p.geometry.attributes.position.needsUpdate = true;
+    }
+    const puls = 0.5 + 0.5 * Math.sin(t * 3.2);
+    m.glutA.material.size = 0.66 + 0.1 * puls; m.glutB.material.size = 0.85 + 0.2 * puls;
+    m.glutB.material.opacity = 0.55 + 0.45 * puls;
   }
   funken(liste) {
     const m = this.extra.funken, p = m.geometry.attributes.position, c = m.geometry.attributes.color, n = Math.min(FUNKEN, liste.length);

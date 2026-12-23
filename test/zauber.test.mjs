@@ -80,8 +80,43 @@ try {
     K.auswerten(0); return K.bodenY; })()`);
   check('Verrauschte Tiefe: Boden stimmt auf 4 cm', Math.abs(r + 1.3) < 0.04, r);
 
-  /* -------------------------------------------------- Rätsel 1: Wort ------ */
+  /* ---------------------------------------------------------- Tutorial ---- */
   await page.click('#z-fertig');
+  const schritt = () => lies(page, 'g.uebung?.schritt');
+  check('Beim ersten Mal startet das Tutorial', (await lies(page, 'g.phase')) === 'ueben' && (await schritt()) === 0);
+  await tick(page, 0.04);
+  let k = await lies(page, 'Z.bildpunkt(g.dinge[0].pos)');
+  check('Die Hand zeigt auf die Übungskugel', await page.evaluate(() => !document.getElementById('z-hand').classList.contains('hidden')));
+  await page.mouse.move(k.x, k.y); await page.mouse.down();
+  await tick(page, 0.04);
+  const s1 = await schritt();
+  for (let i = 0; i < 12; i++) await page.evaluate((v) => { const Z = window.__zauber; Z.sim.pos[2] += v; Z.simSchritt(0.0001); Z.update(0.02); }, i % 2 ? 0.08 : -0.08);
+  const s2 = await schritt();
+  const beutel = await page.locator('.z-beutel').boundingBox();
+  await page.mouse.move(beutel.x + 150, beutel.y + 30); await page.mouse.up();
+  await tick(page, 0.04);
+  check('Tutorial: greifen, tragen, einpacken', s1 === 1 && s2 === 2 && (await schritt()) === 3, [s1, s2, await schritt()].join());
+  k = await page.locator('.z-chip').boundingBox();
+  await page.mouse.move(k.x + 20, k.y + 20); await page.mouse.down();
+  let h = await lies(page, 'g.haken[0]');
+  k = await stell(page, h.pos, h.yaw);
+  await page.mouse.move(k.x, k.y, { steps: 3 }); await tick(page); await page.mouse.up(); await tick(page, 0.04);
+  check('Tutorial: aufhängen, dann beginnt die Suche', (await schritt()) === 4);
+  let w = await lies(page, 'g.dinge[1].pos');
+  const temp = async (d, dreh = 0) => { await stell(page, w, 0, d, 1.1); return page.evaluate((y) => { const Z = window.__zauber; Z.sim.yaw += y; Z.simSchritt(0.0001); return Z.waerme(); }, dreh); };
+  const grad = [await temp(4), await temp(2), await temp(0.6)], weg = await temp(2, Math.PI);
+  check('Thermometer: näher ist wärmer, wegschauen kälter', grad[0] < grad[1] && grad[1] < grad[2] && weg < grad[1], [...grad, weg].join());
+  await temp(0.5); await tick(page, 1.5);
+  r = await page.evaluate(() => ({ t: document.getElementById('z-warm').textContent, da: !document.getElementById('z-thermo').classList.contains('hidden') }));
+  check('Direkt davor steht "Heiß"', r.da && r.t.includes('Heiß'), JSON.stringify(r));
+  k = await stell(page, w, 0, 0.6, 1.1);
+  await page.mouse.move(k.x, k.y); await page.mouse.down(); await tick(page, 0.04); await page.mouse.up();
+  check('Glocke gefunden: das echte Spiel beginnt', await lies(page, `g.phase === 'wort' && !g.uebung && !g.haken.length && localStorage.getItem('zauber_geuebt') === '1'`));
+  await page.evaluate(() => { window.__zauber.startSpiel(); window.__zauber.startUeben(); });
+  await page.click('#z-ueberspringen');
+  check('Das Tutorial lässt sich überspringen', await lies(page, `g.phase === 'wort' && g.dinge.length >= 3`));
+
+  /* -------------------------------------------------- Rätsel 1: Wort ------ */
   r = await lies(page, `({ p: g.phase, n: g.dinge.length, w: g.wort[0].length })`);
   check('Los geht’s: ein Buchstabe je Platz', r.p === 'wort' && r.n === r.w, JSON.stringify(r));
   await page.evaluate(() => { const Z = window.__zauber; Z.startSpiel(Z.WORTE.mittel[0]); });
@@ -257,6 +292,7 @@ try {
     const a = await browser.newPage({ viewport: { width: 400, height: 800 } });
     a.on('pageerror', (e) => check('AR ohne JS-Fehler', false, e.message));
     await a.addInitScript((mitTiefe) => {
+      localStorage.setItem('zauber_geuebt', '1');
       const X = window.__xr = { cam: { pos: [0.1, 1.2, 1.1], yaw: 0, pitch: -0.3 }, schub: 0, opts: null, raf: null, da: true, anker: 0 };
       const mat = () => {
         const { pos, yaw, pitch } = X.cam, s = Math.sin(yaw), c = Math.cos(yaw), S = Math.sin(pitch), C = Math.cos(pitch);

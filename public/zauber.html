@@ -32,9 +32,16 @@
 
   <!-- Sammeltasche: Ding hineinziehen, später wieder herausziehen -->
   <div id="z-tasche" class="hidden">
+    <div id="z-thermo" class="hidden">
+      <div id="z-warm"></div>
+      <div class="z-skala"><div id="z-nadel"></div></div>
+    </div>
     <div id="z-stand"></div>
     <div class="z-beutel"><span>🎒</span><span id="z-inhalt"></span></div>
   </div>
+
+  <div id="z-hand" class="hidden"><span>👆</span></div>
+  <button id="z-ueberspringen" class="hidden">Übung überspringen ›</button>
 
   <div id="z-stick" class="hidden"><div></div></div>
 
@@ -109,6 +116,7 @@
         </div>
       </div>
 
+      <button class="menu-btn" id="btn-ueben">🎓 Tutorial</button>
       <button class="menu-btn" id="btn-scan">📷 Zimmer neu scannen</button>
       <button class="menu-btn" id="btn-help">🏠 Beenden &amp; Hilfe</button>
     </div>
@@ -127,6 +135,7 @@
         </div>
       <button id="z-ar" class="z-gross hidden">📷 In meinem Zimmer spielen</button>
       <p id="z-hinweis" class="muted small"></p>
+      <button id="z-ueben" class="z-klein"></button>
       <button id="z-sim" class="z-klein">Ohne Kamera im Testzimmer ausprobieren</button>
       <p>Deine Sammlung: <span class="z-sammlung"></span></p>
       <ul>
@@ -135,6 +144,8 @@
           das Handy bewegst. Zwei Finger drehen es oder holen es näher heran.</li>
         <li><b>🎒 Tasche:</b> Gefundenes hineinziehen und später wieder herausziehen.</li>
         <li><b>👀 Genau schauen:</b> Manches siehst du nur von oben oder von hinten.</li>
+        <li><b>🌡️ Heiß oder kalt?</b> Versteckte Dinge leuchten, und das Thermometer zeigt,
+          ob du näher kommst.</li>
         <li><b>💡 Tipp</b> zeigt dir den Weg, <b>🗺️</b> die 3D-Karte vom Zimmer.</li>
       </ul>
       <p class="muted small"><b>Für Erwachsene:</b> Bitte vorher den Boden freiräumen, Licht

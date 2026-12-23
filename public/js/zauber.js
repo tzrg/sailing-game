@@ -2,6 +2,7 @@
 //
 // Erst das Zimmer scannen (js/zauberraum.js baut daraus eine 3D-Karte), dann
 // eine Kette von Rätseln lösen:
+//   ueben    Tutorial (nur beim ersten Mal): greifen, tragen, Tasche, ablegen, suchen
 //   wort     Buchstaben finden und am Pult zum Weihnachtswort ordnen
 //   schmuck  Baumschmuck finden und auf den passenden Umriss am Baum hängen
 //   schatten wirres Ding drehen, bis sein Schatten ein Stern ist
@@ -50,7 +51,7 @@ export const WORTE = {
 const SCHMUCKZAHL = { leicht: 3, mittel: 4, schwer: 5 };
 
 export const game = {
-  phase: 'start',               // start scan wort schmuck schatten spitze geschenk ende
+  phase: 'start',               // start scan ueben wort schmuck schatten spitze geschenk ende
   diff: WORTE[lsGet('zauber_diff')] ? lsGet('zauber_diff') : 'leicht',
   sim: false, t: 0, phaseT: 0, scanT: 0,
   wort: null, plaetze: [], haken: [], dinge: [], kulissen: [],
@@ -173,8 +174,9 @@ function startScan() {
   raum = new Raumkarte();
   R.setKarte([]);
   Object.assign(game, { phase: 'scan', scanT: 0, phaseT: 0, dinge: [], kulissen: [], plaetze: [],
-    haken: [], baum: null, pult: null, buehne: null, paket: null, gehalten: null, tipp: null,
+    haken: [], uebung: null, baum: null, pult: null, buehne: null, paket: null, gehalten: null, tipp: null,
     karteAn: false, funken: [] });
+  scanText = '';
   aufgabe('📷 Geh langsam durchs Zimmer und zeig mir Boden, Möbel und Wände!');
   hud();
 }
@@ -188,6 +190,19 @@ function werteScan() {
   $('z-waende').classList.toggle('ok', raum.zahl.wand >= 60);
   $('z-fertig').disabled = !f.bereit;
   return f;
+}
+
+// Sagt beim Scannen immer genau das an, was noch fehlt
+let scanText = '';
+function scanHilfe() {
+  const f = raum.fortschritt(game.scanT), z = raum.zahl;
+  const t = game.scanT < 3 ? null
+    : f.anteil >= 0.95 ? '✅ Prima, ich kenne dein Zimmer! Tipp auf „Los geht’s“.'
+      : z.boden < 60 ? '👇 Halt das Handy schräg nach unten und zeig mir den Boden!'
+        : raum.sektoren.size < 9 ? '🔄 Dreh dich langsam einmal ganz herum!'
+          : z.oben < 15 ? '🪑 Zeig mir auch Tisch, Sofa oder Bett von oben!'
+            : '🧱 Noch ein bisschen: Zeig mir die Wände!';
+  if (t && t !== scanText) { scanText = t; aufgabe(t); }
 }
 
 /* ------------------------------------------------------- Rätselkette ------- */
@@ -224,7 +239,7 @@ export function startSpiel(wort) {
   raum.auswerten(kam.pos[1]);
   const start = kam.pos;
   game.wort = wort || WORTE[game.diff][Math.floor(Math.random() * WORTE[game.diff].length)];
-  game.dinge = []; game.paket = null; game.buehne = null; game.gehalten = null; game.funken = [];
+  game.dinge = []; game.haken = []; game.uebung = null; game.paket = null; game.buehne = null; game.gehalten = null; game.funken = [];
   const bp = raum.stellplatz(start, 1.7, 0.5);
   game.baum = { pos: bp, yaw: zu(bp, start), licht: false, stern: false };
   const pp = raum.stellplatz(start, 1.4, 0.4, [bp], 1.15);
@@ -247,6 +262,111 @@ export function startSpiel(wort) {
   return game;
 }
 
+/* ----------------------------------------------------------- Tutorial ------ */
+// Mitmach-Übung direkt im Zimmer. Das eigentliche Rätsel wartet so lange.
+const SCHRITTE = [
+  ['👆 Leg den Finger auf die rote Kugel und lass ihn drauf!', 'Leg den Finger auf die rote Kugel und lass ihn drauf!'],
+  ['🚶 Super! Halt sie fest und geh ein Stück mit dem Handy.', 'Super! Halt sie fest und geh ein Stück mit dem Handy.'],
+  ['🎒 Zieh die Kugel nach unten in die Tasche und lass los.', 'Zieh die Kugel nach unten in die Tasche und lass los.'],
+  ['🎄 Zieh sie aus der Tasche und halte sie am Baum auf den leuchtenden Umriss.', 'Zieh die Kugel wieder aus der Tasche und halte sie am Baum auf den leuchtenden Umriss. Dann lass los.'],
+  ['🌡️ Versteckte Dinge leuchten. Such die Glocke: Das Thermometer sagt dir, ob es wärmer wird!', 'Jetzt suchen wir! Versteckte Dinge leuchten. Das Thermometer sagt dir, ob es kälter oder wärmer wird. Finde die Glocke!'],
+];
+export function startUeben() {
+  const b = game.baum, h = 0.55, w = b.yaw, r = Mod.baumRadius(h) + 0.075;
+  game.uebung = { schritt: 0, weg: 0, ort: null, warte: { dinge: game.dinge, kulissen: game.kulissen } };
+  game.kulissen = [];
+  // Kugel schwebt gut erreichbar vor dem Kind, aber nicht in einer Wand
+  const vorn = V3.norm([-kam.b[0], 0, -kam.b[2]]);
+  let p = V3.add(kam.pos, [vorn[0] * 0.9, -0.2, vorn[2] * 0.9]);
+  const t = raum.verdeckt(kam.pos, p, 0.35, -0.1);
+  if (t !== null) p = V3.add(kam.pos, [vorn[0] * (t - 0.12), -0.1, vorn[2] * (t - 0.12)]);
+  game.dinge = [];
+  ding('schmuck', 'kugel', p, { ch: 'kugel', art2: 'wand', dreh: 0 });
+  game.haken = [{ art: 'kugel', yaw: w, ding: null, pos: V3.add(b.pos, [Math.sin(w) * r, h, Math.cos(w) * r]) }];
+  phase('ueben');
+}
+function uebeSchritt(n) {
+  const u = game.uebung;
+  u.schritt = n;
+  if (n === 4) {
+    const g = ding('schmuck', 'glocke', [0, 0, 0], { ch: 'glocke' });
+    verstecke([g], [game.baum.pos, game.pult.pos, kam.pos], false);
+  }
+  if (n) { ton('buy'); try { navigator.vibrate?.(40); } catch { /* egal */ } }
+  aufgabe(...SCHRITTE[n]); hud();
+}
+function uebe() {
+  const u = game.uebung, d = game.dinge[0], halt = game.gehalten?.ding === d;
+  if (u.schritt < 4 && game.haken[0].ding) { uebeSchritt(4); return; }     // auch ohne Umweg geschafft
+  if (u.schritt === 0 && halt) uebeSchritt(1);
+  else if (u.schritt === 1) {
+    if (halt && u.ort) u.weg += Math.min(0.1, abstand(kam.pos, u.ort));
+    if (u.weg > 0.5) uebeSchritt(2);
+  }
+  if (u.schritt > 0 && u.schritt < 3 && d.zustand === 'tasche') uebeSchritt(3);
+  if (u.schritt === 4 && game.dinge[1].gefunden) {
+    ton('fanfare'); funkeln(game.dinge[1].pos, 30);
+    beendeUeben('Du kannst es! Jetzt geht das echte Spiel los.');
+    return;
+  }
+  u.ort = [...kam.pos];
+}
+function beendeUeben(text) {
+  const { warte } = game.uebung;
+  Object.assign(game, { uebung: null, gehalten: null, dinge: warte.dinge, kulissen: warte.kulissen, haken: [] });
+  lsSet('zauber_geuebt', '1');
+  phase('wort');
+  if (text) meldung(text);
+}
+// Hand-Symbol zeigt im Tutorial, wo der Finger hingehört
+function zeigeHand() {
+  const h = $('z-hand'), u = game.uebung, g = game.gehalten;
+  let p = null, zug = false;
+  if (u && u.schritt < 4) {
+    const b = $('z-tasche').getBoundingClientRect(), f = flaeche(), tasche = { x: b.left - f.left + 70, y: b.top - f.top + 70, vorn: true };
+    if (g) { if (u.schritt === 2) { p = tasche; zug = true; } else if (u.schritt === 3) p = bildpunkt(game.haken[0].pos); }
+    else p = game.dinge[0].zustand === 'tasche' ? tasche : bildpunkt(game.dinge[0].pos);
+  }
+  const da = !!p && p.vorn;
+  h.classList.toggle('hidden', !da);
+  h.classList.toggle('zug', zug);
+  if (da) h.style.transform = `translate(${p.x}px, ${p.y}px)`;
+}
+
+/* -------------------------------------------------------- Heiß & Kalt ------ */
+const STUFEN = [[0.2, '❄️ Eiskalt'], [0.42, '🥶 Kalt'], [0.62, '🌤️ Lauwarm'], [0.82, '☀️ Warm'], [2, '🔥 Heiß!']];
+// 0 = weit weg, 1 = direkt davor. Auch die Blickrichtung zählt ein wenig:
+// Beim Umdrehen merkt man so, wohin es geht.
+export function waerme() {
+  let best = Infinity;
+  for (const d of game.dinge) {
+    if (d.zustand !== 'versteckt' && d.zustand !== 'liegt') continue;
+    const v = V3.sub(d.pos, kam.pos), l = V3.len(v) || 1;
+    best = Math.min(best, l + 0.8 * Math.acos(clamp(-V3.dot(v, kam.b) / l, -1, 1)) / Math.PI);
+  }
+  return best === Infinity ? null : clamp(1 - (best - 0.8) / 2.8, 0, 1);
+}
+let waermeWert = 0, waermeStufe = -1;
+function zeigeWaerme(dt) {
+  const suchen = game.phase === 'wort' || game.phase === 'schmuck' || (game.phase === 'ueben' && game.uebung.schritt === 4);
+  const w = suchen && !game.gehalten ? waerme() : null, e = $('z-thermo');
+  e.classList.toggle('hidden', w === null);
+  if (w === null) { waermeStufe = -1; return; }
+  waermeWert = waermeStufe < 0 ? w : waermeWert + (w - waermeWert) * (1 - Math.exp(-dt * 5));
+  $('z-nadel').style.left = Math.round(waermeWert * 100) + '%';
+  let s = STUFEN.findIndex(([g]) => waermeWert < g);
+  // nicht an der Grenze flackern
+  if (waermeStufe >= 0 && Math.abs(s - waermeStufe) === 1 && Math.abs(waermeWert - STUFEN[Math.min(s, waermeStufe)][0]) < 0.02) s = waermeStufe;
+  if (s === waermeStufe) return;
+  if (waermeStufe >= 0 && s > waermeStufe) {
+    ton(s === 4 ? 'gold' : 'pick');
+    try { navigator.vibrate?.(s === 4 ? [40, 40, 90] : 25); } catch { /* egal */ }
+  }
+  waermeStufe = s;
+  $('z-warm').textContent = STUFEN[s][1];
+  e.classList.toggle('heiss', s === 4);
+}
+
 function startSchmuck() {
   const alle = [...Mod.SCHMUCK_NAMEN], n = SCHMUCKZAHL[game.diff];
   const arten = mischeListe(alle).slice(0, n), b = game.baum;
@@ -267,6 +387,7 @@ function startSchatten() {
 }
 
 const AUFGABEN = {
+  ueben: () => SCHRITTE[0],
   wort: () => [`🔍 ${game.wort[2]}`, `Finde die Buchstaben und lege das Wort auf das Pult. ${game.wort[2]}`],
   schmuck: () => ['🎄 Such den Baumschmuck und häng ihn an seinen Umriss am Baum!'],
   schatten: () => ['🔦 Dreh das bunte Ding, bis sein Schatten ein Stern ist!'],
@@ -516,14 +637,17 @@ export function drehe(w) {
 }
 
 /* ------------------------------------------------------------ Spieltakt ----- */
+let glutT = 0;
+const gesucht = () => game.dinge.filter((d) => d.zustand === 'versteckt' || d.zustand === 'liegt');
 export function update(dt) {
   if (!kam) return;
   game.t += dt; game.phaseT += dt;
+  zeigeWaerme(dt);
   if (tippT > 0 && (tippT -= dt) <= 0) $('z-meldung').classList.add('hidden');
   if (game.phase === 'scan') {
     game.scanT += dt;
     raum.blick(V3.mul(kam.b, -1));
-    if ((netzT -= dt) <= 0) { netzT = 0.3; werteScan(); }
+    if ((netzT -= dt) <= 0) { netzT = 0.3; werteScan(); scanHilfe(); }
     return;
   }
   const g = game.gehalten;
@@ -561,10 +685,21 @@ export function update(dt) {
       phase('spitze');
     }
   }
+  // aufsteigende Fünkchen über allem, was noch gesucht wird
+  if ((glutT -= dt) <= 0) {
+    glutT = 0.12;
+    const l = gesucht(), d = l[Math.floor(Math.random() * l.length)];
+    if (d && game.funken.length < 160) {
+      const z = () => (Math.random() - 0.5) * 0.16;
+      game.funken.push({ p: V3.add(d.pos, [z(), z(), z()]), v: [z() * 0.5, 0.55, z() * 0.5], t: 0.9, c: [1, 0.8, 0.35], leicht: true });
+    }
+  }
+  if (game.uebung) uebe();
+  zeigeHand();
   const p = game.paket;
   if (p && p.auf) p.offen = Math.min(1, p.offen + dt / 1.6);
   for (const f of game.funken) {
-    f.t -= dt; f.v[1] -= 2.6 * dt;
+    f.t -= dt; f.v[1] -= (f.leicht ? 0.3 : 2.6) * dt;
     for (let i = 0; i < 3; i++) f.p[i] += f.v[i] * dt;
   }
   game.funken = game.funken.filter((f) => f.t > 0);
@@ -583,6 +718,10 @@ export function tippZiel() {
     if (d) return { pos: d.pos, ding: d };
     return { pos: game.phase === 'wort' ? V3.add(game.pult.pos, [0, 0.8, 0]) : V3.add(game.baum.pos, [0, 0.6, 0]) };
   }
+  if (game.phase === 'ueben') {
+    const u = game.uebung, d = game.dinge[u.schritt === 4 ? 1 : 0];
+    return d.zustand === 'tasche' || d.zustand === 'gehalten' ? { pos: game.haken[0].pos } : { pos: d.pos, ding: d };
+  }
   if (game.phase === 'schatten') return { pos: game.buehne.ding };
   if (game.phase === 'spitze') {
     const s = game.dinge.find((d) => d.art === 'stern');
@@ -596,6 +735,7 @@ function tipp() {
   if (!z) return;
   game.tipp = { ...z, t: 8 };
   const text = {
+    ueben: 'Folge dem Pfeil!',
     wort: `Das Wort ist ${game.wort[1]}. Folge dem Pfeil!`,
     schmuck: 'Folge dem Pfeil! Geh auch einmal um den Baum herum.',
     schatten: 'Wisch mit dem Finger über das bunte Ding: nach links, rechts, oben und unten.',
@@ -614,7 +754,8 @@ function hud() {
   $('z-aufgabe').classList.toggle('hidden', p === 'start');
   $('z-tipp').classList.toggle('hidden', !spiel);
   $('z-karte').classList.toggle('hidden', !spiel);
-  const sammeln = p === 'wort' || p === 'schmuck';
+  const sammeln = p === 'wort' || p === 'schmuck' || p === 'ueben';
+  $('z-ueberspringen').classList.toggle('hidden', p !== 'ueben');
   $('z-tasche').classList.toggle('hidden', !sammeln);
   $('z-stick').classList.toggle('hidden', !game.sim || p === 'start');
   if (!sammeln) return;
@@ -622,6 +763,7 @@ function hud() {
   $('z-stand').textContent = p === 'wort'
     ? game.plaetze.map((s) => (s.ding ? s.ding.ch : '_')).join(' ')
       + (game.diff === 'leicht' ? '  ' + game.wort[1] : '')
+    : p === 'ueben' ? `🎓 Übung ${game.uebung.schritt + 1} / ${SCHRITTE.length}`
     : `🎄 ${game.haken.filter((h) => h.ding).length} / ${game.haken.length}`;
   const t = $('z-inhalt');
   t.replaceChildren();
@@ -656,8 +798,9 @@ function zeichneDing(d) {
   const hand = d.zustand === 'gehalten';
   const markiert = game.tipp && game.tipp.ding === d;
   if (!hand && d.zustand !== 'platz' && d.art2 !== 'wand') steht([d.pos[0], raum.stuetze(d.pos), d.pos[2]], 0.085);
-  R.zeichne(d.modell, lage(d.pos, d.q, markiert ? 1.15 + Math.sin(game.t * 8) * 0.1 : 1),
-    { durch: hand || markiert, glanz: hand ? 0.08 : markiert ? 0.4 + 0.2 * Math.sin(game.t * 8) : 0 });
+  const such = d.zustand === 'versteckt' || d.zustand === 'liegt';
+  R.zeichne(d.modell, lage(d.pos, d.q, markiert ? 1.3 + Math.sin(game.t * 8) * 0.1 : such ? 1.2 : 1),
+    { durch: hand || markiert, glut: such, glanz: hand ? 0.08 : markiert ? 0.4 + 0.2 * Math.sin(game.t * 8) : such ? 0.17 + 0.13 * Math.sin(game.t * 3.2) : 0 });
 }
 export function zeichne() {
   if (!kam || !R) return;
@@ -681,7 +824,7 @@ export function zeichne() {
     R.zeichne('stern', lage(spitze, gier(zu(spitze, kam.pos)), zielNr ? 1.2 : 1 + 0.05 * Math.sin(game.t * 4)), { umriss: zielNr ? 'ziel' : 'leer' });
   }
 
-  if (game.phase === 'wort') {
+  if (game.phase === 'wort' || game.phase === 'ueben') {
     steht(p.pos, 0.24);
     R.zeichne('pult' + p.n, lage(p.pos, gier(p.yaw)));
     for (const q of game.plaetze) {
@@ -713,6 +856,7 @@ export function zeichne() {
     if (o > 0.2) R.zeichne(g.gabe, lage(V3.add(g.pos, [0, 0.14 + weich * 0.42, 0]), gier(g.yaw + Math.sin(game.t * 0.9) * 0.6), 0.4 + weich * 0.7));
   }
   for (const d of game.dinge) zeichneDing(d);
+  R.glut(gesucht().map((d) => d.pos), game.t, kam.pos);
   R.funken(game.funken);
   R.schnee(kam.pos, raum.bodenY, game.t);
   if (game.karteAn || game.tipp) zeichneHilfen();
@@ -844,7 +988,9 @@ function arEnde() {
   ar = null; kam = null; zeiger.clear();
   R.setTiefe(null);
   document.body.classList.remove('ar');
-  game.phase = 'start'; game.gehalten = null; game.karteAn = false;
+  game.phase = 'start'; game.gehalten = null; game.karteAn = false; game.uebung = null;
+  $('z-ueben').textContent = lsGet('zauber_geuebt') === '1' ? '🎓 Tutorial noch einmal' : '🎓 Tutorial startet nach dem Scan';
+  $('z-hand').classList.add('hidden'); $('z-thermo').classList.add('hidden');
   $('help').classList.remove('hidden'); $('menu').classList.add('hidden');
   zeigeSammlung(); hud();
 }
@@ -958,7 +1104,16 @@ function init() {
 
   $('z-ar').onclick = () => { tonWecken(); startAR(); };
   $('z-sim').onclick = () => { tonWecken(); starteSim(); };
-  $('z-fertig').onclick = () => startSpiel();
+  $('z-fertig').onclick = () => { startSpiel(); if (lsGet('zauber_geuebt') !== '1') startUeben(); };
+  $('z-ueberspringen').onclick = () => { if (game.uebung) beendeUeben(); };
+  $('btn-ueben').onclick = () => {
+    $('menu').classList.add('hidden');
+    lsSet('zauber_geuebt', '0');
+    if (game.baum) { startSpiel(); startUeben(); }
+  };
+  const uebenText = () => { $('z-ueben').textContent = lsGet('zauber_geuebt') === '1' ? '🎓 Tutorial noch einmal' : '🎓 Tutorial startet nach dem Scan'; };
+  $('z-ueben').onclick = () => { lsSet('zauber_geuebt', lsGet('zauber_geuebt') === '1' ? '0' : '1'); uebenText(); };
+  uebenText();
   $('z-nochmal').onclick = () => startSpiel();
   $('z-tipp').onclick = tipp;
   $('z-karte').onclick = () => { game.karteAn = !game.karteAn; $('z-karte').classList.toggle('an', game.karteAn); };
@@ -1005,7 +1160,7 @@ try { init(); } catch (e) {
 
 // Test-Hook (test/zauber.test.mjs)
 window.__zauber = {
-  game, sim, WORTE, Mod, Raumkarte, update, zeichne, simSchritt, simStrahl, startSpiel, pruefe, starteSim, startScan,
+  game, sim, WORTE, Mod, Raumkarte, update, zeichne, simSchritt, simStrahl, startSpiel, startUeben, waerme, pruefe, starteSim, startScan,
   bildpunkt, drehe, tippZiel, tipp, ziel, sammlung, zeiger, werteScan,
   get raum() { return raum; }, get kam() { return kam; }, get ar() { return ar; }, get R() { return R; },
 };

@@ -343,7 +343,10 @@ Docker-Container deployt.
   drehen, bis ihr **Schatten ein Stern** ist → Stern auf die Baumspitze →
   **Geschenk** öffnen: Schleife festhalten und das Handy drehen. Gegriffen
   wird mit dem Finger; Gehaltenes folgt dem Handy, zwei Finger drehen und
-  holen heran, die 🎒 Tasche sammelt. Drei Stufen, 💡 Tipps, Vorlesen.
+  holen heran, die 🎒 Tasche sammelt. Beim ersten Mal führt ein **Tutorial**
+  zum Mitmachen durchs Greifen, Tragen und Suchen. Gesuchtes **leuchtet**, und
+  ein **Heiß/Kalt-Thermometer** (mit Vibration) sagt, ob man näher kommt. Drei
+  Stufen, 💡 Tipps, Vorlesen.
   **Voraussetzung:** Chrome auf Android mit ARCore, HTTPS. Genutzt wird WebXR
   (Flächensuche, Tiefe, Anker, Lichtmessung – alles außer der Flächensuche
   ist optional). Kamerabilder verlassen das Handy nicht. Safari auf dem iPhone
@@ -679,8 +682,8 @@ railway.json
   unten) und das gezeichnete Instrumentenbrett sowie die Einbindung in
   Navigation, Landing-Page und Highscore-Übersicht.
 
-- **`test/zauber.test.mjs`** – Weihnachtszauber (40 Checks) über den Test-Hook
-  `window.__zauber`: Raumkarte (auch verrauscht und winzig), ein kompletter
+- **`test/zauber.test.mjs`** – Weihnachtszauber (48 Checks) über den Test-Hook
+  `window.__zauber`: Raumkarte (auch verrauscht und winzig), Tutorial, Thermometer, ein kompletter
   Durchlauf mit echten Zeiger-Eingaben im Testzimmer und der AR-Betrieb gegen
   eine nachgebaute WebXR-Sitzung (mit und ohne Tiefenmessung, Anker,
   Verdeckung, verlorene Lage). Ein echtes Handy ersetzt das nicht.
