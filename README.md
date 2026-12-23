@@ -332,6 +332,23 @@ Docker-Container deployt.
   **Enter/F** schießen, **Leertaste** Schild. Schwierigkeit (leicht/normal/
   hart) und Startstufe (1/3/5) stehen im ☰-Menü.
 
+- **`zauber.html` – 🎄 Weihnachtszauber**: ein **AR-Suchspiel für Kinder**.
+  Die Weihnachtsdinge stehen im **Kamerabild des echten Zimmers**; man geht
+  mit dem Handy herum. Zuerst wird das Zimmer **gescannt**: Boden, Möbel und
+  Wände werden live zu einer 3D-Karte (über 🗺️ als Puppenstube zu sehen).
+  Dann folgt eine Rätselkette: **Buchstaben** aus Lebkuchen finden (manche
+  stecken in einer Kiste oder hinter einer Schneeburg und sind nur von oben
+  oder hinten zu sehen) und am Pult zum Weihnachtswort ordnen →
+  **Baumschmuck** an den passenden Umriss am Tannenbaum hängen → Glasscherben
+  drehen, bis ihr **Schatten ein Stern** ist → Stern auf die Baumspitze →
+  **Geschenk** öffnen: Schleife festhalten und das Handy drehen. Gegriffen
+  wird mit dem Finger; Gehaltenes folgt dem Handy, zwei Finger drehen und
+  holen heran, die 🎒 Tasche sammelt. Drei Stufen, 💡 Tipps, Vorlesen.
+  **Voraussetzung:** Chrome auf Android mit ARCore, HTTPS. Genutzt wird WebXR
+  (Flächensuche, Tiefe, Anker, Lichtmessung – alles außer der Flächensuche
+  ist optional). Kamerabilder verlassen das Handy nicht. Safari auf dem iPhone
+  kann das nicht; ohne AR gibt es ein Testzimmer (auch Grundlage der Tests).
+
 - **`flug.html` – ✈️ Flugsimulator**: eine **Cessna** über europäischer
   Landschaft, in **echtem 3D**. Die Welt misst 15 × 15 km: Hügel, ein
   Patchwork aus Feldern (Wiese, Acker, Raps, Stoppel), Wälder, ein See,
@@ -521,6 +538,7 @@ public/            statische Spielesammlung
   rechnen.html     🧮 Rechen-Rallye (Lernspiel Kopfrechnen, 2. Klasse)
   wither.html      💀 Wither-Duell (Ego-Shooter gegen den Wither)
   flug.html        ✈️ Flugsimulator (Cessna in 3D, WebGL)
+  zauber.html      🎄 Weihnachtszauber (AR-Suchspiel, WebXR)
   style.css
   js/
     lib.js         Auth + Scores (Server mit localStorage-Fallback)
@@ -548,6 +566,11 @@ public/            statische Spielesammlung
     gl3d.js        kleiner WebGL-Kern (Matrizen, Quaternionen, Meshes)
     flugwelt.js    Flugsim: Gelände, Flugplatz, Stadt, Cessna-Modell
     flug.js        Flugsim: Flugmechanik, Instrumente, Kameras, Steuerung
+    zauber.js      Weihnachtszauber: Rätsel, Greifen, WebXR, Testzimmer
+    zauberraum.js  Weihnachtszauber: 3D-Karte, Stellplätze, Verstecke
+    zaubermodelle.js  Weihnachtszauber: alle 3D-Modelle und Texturen
+    zaubergrafik.js   Weihnachtszauber: Licht, Schatten, Verdeckung
+    vendor/        three.js (gekürztes Bündel, MIT) und Schrift A–Z
 Dockerfile
 railway.json
 ```
@@ -655,6 +678,12 @@ railway.json
   Tonschalter, Querformat, das gerenderte Bild (Himmel oben, Landschaft
   unten) und das gezeichnete Instrumentenbrett sowie die Einbindung in
   Navigation, Landing-Page und Highscore-Übersicht.
+
+- **`test/zauber.test.mjs`** – Weihnachtszauber (40 Checks) über den Test-Hook
+  `window.__zauber`: Raumkarte (auch verrauscht und winzig), ein kompletter
+  Durchlauf mit echten Zeiger-Eingaben im Testzimmer und der AR-Betrieb gegen
+  eine nachgebaute WebXR-Sitzung (mit und ohne Tiefenmessung, Anker,
+  Verdeckung, verlorene Lage). Ein echtes Handy ersetzt das nicht.
 
 Jede Datei startet ihren eigenen Server (In-Memory, `POW_BITS=4`) auf einem
 zufälligen Port und einen Headless-Chromium via Playwright. Playwright wird

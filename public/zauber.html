@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Weihnachtszauber</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='90'%3E🎄%3C/text%3E%3C/svg%3E">
+</head>
+<body class="zauber">
+ <canvas id="game"></canvas>
+ <!-- Alles in #stage liegt im AR-Betrieb als DOM-Overlay über dem Kamerabild -->
+ <div id="stage">
+  <div id="toolbar">
+    <button id="btn-menu">☰</button>
+    <button id="btn-sound" title="Ton an/aus">🔊</button>
+  </div>
+
+  <div id="z-aufgabe" class="hidden"></div>
+  <div id="z-meldung" class="hidden"></div>
+  <div id="z-knoepfe">
+    <button id="z-tipp" class="hidden" title="Tipp">💡</button>
+    <button id="z-karte" class="hidden" title="3D-Karte vom Zimmer">🗺️</button>
+  </div>
+
+  <div id="z-scan" class="hidden">
+    <div class="z-chips"><span id="z-boden">🟩 Boden</span><span id="z-moebel">🟧 Möbel</span><span id="z-waende">🟦 Wände</span></div>
+    <div class="z-leiste"><div id="z-balken"></div></div>
+    <button id="z-fertig" class="z-gross" disabled>🎄 Los geht’s!</button>
+  </div>
+
+  <!-- Sammeltasche: Ding hineinziehen, später wieder herausziehen -->
+  <div id="z-tasche" class="hidden">
+    <div id="z-stand"></div>
+    <div class="z-beutel"><span>🎒</span><span id="z-inhalt"></span></div>
+  </div>
+
+  <div id="z-stick" class="hidden"><div></div></div>
+
+  <div id="z-ende" class="hidden">
+    <h2>🎅 Frohe Weihnachten!</h2>
+    <p id="z-gabe"></p>
+    <p>Deine Sammlung: <span class="z-sammlung"></span></p>
+    <button id="z-nochmal" class="z-gross">🎁 Noch ein Geschenk!</button>
+  </div>
+
+  <div id="menu" class="hidden">
+    <div class="menu-panel">
+      <div class="menu-head">
+        <h2>🎄 Weihnachtszauber</h2>
+        <button id="btn-menu-close">✕</button>
+      </div>
+
+      <div class="menu-group">
+        <div class="group-title">Spiel wechseln</div>
+        <div class="game-nav">
+          <a class="game-link wide" href="index.html">🏠 Übersicht</a>
+          <div class="nav-group">
+            <span class="ng-title">🕹️ Arcade &amp; Action</span>
+            <div class="ng-links">
+              <a class="game-link" href="wither.html" title="Wither-Duell">💀</a>
+              <a class="game-link" href="td.html" title="Tower Defense">🏰</a>
+              <a class="game-link" href="maze.html" title="Super Maze">🧩</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <span class="ng-title">🏁 Racing</span>
+            <div class="ng-links">
+              <a class="game-link" href="kart.html" title="Kart-Rennen">🏁</a>
+              <a class="game-link" href="auto.html" title="Autorennen">🏎</a>
+              <a class="game-link" href="mtb.html" title="Mountainbike">🚵</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <span class="ng-title">👾 Klassiker</span>
+            <div class="ng-links">
+              <a class="game-link" href="mampf.html" title="Mampf">🟡</a>
+              <a class="game-link" href="snake.html" title="Snake">🐍</a>
+              <a class="game-link" href="wurm.html" title="Raupen">🐛</a>
+              <a class="game-link" href="gorilla.html" title="Gorillas">🦍</a>
+              <a class="game-link" href="lemminge.html" title="Lemminge">🐭</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <span class="ng-title">🌍 Simulation</span>
+            <div class="ng-links">
+              <a class="game-link" href="flug.html" title="Flugsimulator">✈️</a>
+              <a class="game-link" href="sail.html" title="Segeln">⛵</a>
+              <a class="game-link" href="clonk.html" title="Klonk">⛏️</a>
+            </div>
+          </div>
+          <div class="nav-group">
+            <span class="ng-title">🧠 Lernspiele</span>
+            <div class="ng-links">
+              <a class="game-link" href="rechnen.html" title="Rechen-Rallye">🧮</a>
+              <a class="game-link active" href="zauber.html" title="Weihnachtszauber">🎄</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="menu-group">
+        <div class="group-title">Schwierigkeit (ab der nächsten Runde)</div>
+        <div class="opt-row opt-diff">
+          <button data-v="leicht">🙂 Leicht</button>
+          <button data-v="mittel">😃 Mittel</button>
+          <button data-v="schwer">🤓 Schwer</button>
+        </div>
+      </div>
+
+      <button class="menu-btn" id="btn-scan">📷 Zimmer neu scannen</button>
+      <button class="menu-btn" id="btn-help">🏠 Beenden &amp; Hilfe</button>
+    </div>
+  </div>
+
+  <div id="help">
+    <div class="panel">
+      <h1>🎄 Weihnachtszauber</h1>
+      <p>In deinem Zimmer sind Weihnachtsdinge versteckt, die nur das Handy sehen kann.
+        Sie stehen im Kamerabild auf deinem Boden und deinen Möbeln.
+        Löse alle Rätsel, dann wartet unter dem Baum ein <b>Geschenk</b>!</p>
+      <div class="opt-row opt-diff">
+          <button data-v="leicht">🙂 Leicht</button>
+          <button data-v="mittel">😃 Mittel</button>
+          <button data-v="schwer">🤓 Schwer</button>
+        </div>
+      <button id="z-ar" class="z-gross hidden">📷 In meinem Zimmer spielen</button>
+      <p id="z-hinweis" class="muted small"></p>
+      <button id="z-sim" class="z-klein">Ohne Kamera im Testzimmer ausprobieren</button>
+      <p>Deine Sammlung: <span class="z-sammlung"></span></p>
+      <ul>
+        <li><b>📷 Scannen:</b> Langsam herumgehen und Boden, Möbel und Wände zeigen.</li>
+        <li><b>✋ Greifen:</b> Finger auf ein Ding und festhalten. Es kommt mit, wenn du
+          das Handy bewegst. Zwei Finger drehen es oder holen es näher heran.</li>
+        <li><b>🎒 Tasche:</b> Gefundenes hineinziehen und später wieder herausziehen.</li>
+        <li><b>👀 Genau schauen:</b> Manches siehst du nur von oben oder von hinten.</li>
+        <li><b>💡 Tipp</b> zeigt dir den Weg, <b>🗺️</b> die 3D-Karte vom Zimmer.</li>
+      </ul>
+      <p class="muted small"><b>Für Erwachsene:</b> Bitte vorher den Boden freiräumen, Licht
+        anmachen und dabeibleiben: Kinder schauen beim Laufen aufs Handy. Treppen und heiße
+        oder zerbrechliche Dinge meiden. Kamerabilder bleiben auf dem Handy. Im
+        Testzimmer: ziehen = umschauen, WASD/Knüppel = laufen, Q/E = Handy drehen.</p>
+    </div>
+  </div>
+ </div>
+
+  <script type="module" src="js/zauber.js"></script>
+</body>
+</html>

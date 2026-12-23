@@ -175,6 +175,7 @@ function parseKey(key, raw) {
   if (key === 'flug_landungen') return { game: 'flug', variant: 'landungen', label: 'Landungen', sub: 'geschafft', value: raw, better: 'high' };
   if (key === 'rechnen_best') return { game: 'rechnen', variant: 'best', label: 'Punkte-Rekord', sub: 'Kopfrechnen', value: raw, better: 'high' };
   if (key === 'rechnen_maxlevel') return { game: 'rechnen', variant: 'level', label: 'Höchste Stufe', sub: 'Kopfrechnen', value: raw, better: 'high' };
+  if (key === 'zauber_geschenke') return { game: 'zauber', variant: 'geschenke', label: 'Geschenke', sub: 'ausgepackt', value: raw, better: 'high' };
   if (key === 'mampf_best') return { game: 'mampf', variant: 'best', label: 'Highscore', sub: 'Arcade', value: raw, better: 'high' };
   if (key === 'snake_best') return { game: 'snake', variant: 'best', label: 'Highscore', sub: 'Arcade', value: raw, better: 'high' };
   if (key === 'maze_best') return { game: 'maze', variant: 'best', label: 'Highscore', sub: 'Labyrinth', value: raw, better: 'high' };
@@ -184,7 +185,7 @@ function parseKey(key, raw) {
   return null;
 }
 
-const GAME_TITLES = { sail: '⛵ Segeln', auto: '🏎 Autorennen', mtb: '🚵 Mountainbike', mampf: '🟡 Mampf', lem: '🐭 Lemminge', maze: '🧩 Super Maze', snake: '🐍 Snake', td: '🏰 Tower Defense', kart: '🏁 Kart-Rennen', rechnen: '🧮 Rechen-Rallye', wither: '💀 Wither-Duell', flug: '✈️ Flugsimulator' };
+const GAME_TITLES = { sail: '⛵ Segeln', auto: '🏎 Autorennen', mtb: '🚵 Mountainbike', mampf: '🟡 Mampf', lem: '🐭 Lemminge', maze: '🧩 Super Maze', snake: '🐍 Snake', td: '🏰 Tower Defense', kart: '🏁 Kart-Rennen', rechnen: '🧮 Rechen-Rallye', wither: '💀 Wither-Duell', flug: '✈️ Flugsimulator', zauber: '🎄 Weihnachtszauber' };
 
 export const Scores = {
   // Alle lokalen Bestwerte als flache Liste.
