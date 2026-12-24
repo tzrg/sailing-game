@@ -638,6 +638,8 @@ export function wuerfel() { const g = new T.Group(); netz(new T.BoxGeometry(1, 1
 const Z = { b: 5, t: 4.4, h: 2.5 };
 export const ZIMMER = {
   masse: Z,
+  // bodentiefe Scheibe in der rechten Wand, Rollladen unten: spiegelt
+  fenster: { x: Z.b / 2, z0: -0.75, z1: 0.65, h: 2.1 },
   boxen: [
     [0, -0.1, 0, Z.b, 0.1, Z.t, 'boden'], [0, Z.h, 0, Z.b, 0.1, Z.t, 0xf4f1ea],
     [0, 0, -Z.t / 2 - 0.05, Z.b, Z.h, 0.1, 0xd5e0e2], [0, 0, Z.t / 2 + 0.05, Z.b, Z.h, 0.1, 0xd5e0e2],
@@ -648,6 +650,12 @@ export const ZIMMER = {
     [-1.95, 0, 0.3, 0.85, 0.42, 1.8, 0x7d8f9c], [-2.27, 0.42, 0.3, 0.2, 0.4, 1.8, 0x6d7f8c],   // Sofa
     [-1.4, 0, -1.98, 1.1, 1.1, 0.36, 0xf5f3ee],                        // Regal
     [0.6, 0, 1.75, 0.45, 0.42, 0.45, 0x4f8f78], [2.1, 0, 1.2, 0.6, 0.5, 0.9, 0x6f7fb8],
+    // Kleinkram
+    [-1.75, 1.1, -1.98, 0.12, 0.26, 0.2, 0xb0413e], [-1.6, 1.1, -1.98, 0.08, 0.22, 0.2, 0x3e6fb0], [-1.1, 1.1, -1.95, 0.18, 0.16, 0.18, 0xe0b040],
+    [1.95, 0.72, -1.55, 0.22, 0.14, 0.16, 0x9a6fb0], [1.05, 0.72, -1.6, 0.1, 0.2, 0.1, 0x4f9f8f],
+    [-1.85, 0.42, 0.95, 0.4, 0.14, 0.36, 0xd8c8a8], [-0.55, 0, -2.0, 0.24, 0.3, 0.24, 0xc87848],
+    [-1.2, 0, 1.8, 0.3, 0.2, 0.22, 0xd05050], [-1.6, 0, 1.95, 0.22, 0.34, 0.22, 0x50a060], [-0.75, 0, 1.95, 0.14, 0.1, 0.2, 0xe8c040],
+    [-2.2, 0, -1.2, 0.3, 0.55, 0.3, 0xa08868], [2.25, 0, 0.55, 0.16, 0.24, 0.16, 0x4060a0],
   ],
 };
 export const ZIMMER_QUADER = ZIMMER.boxen.map(([x, y, z, w, h, d]) => ({
@@ -661,6 +669,14 @@ export function zimmer() {
       f === 'boden' ? dielen : f === 'holz' ? m.holzHell : std({ color: f, roughness: 0.9 }), x, y + h / 2, z, g);
     if (i < 6) n.castShadow = false;
   });
+  const F = ZIMMER.fenster;
+  netz(new T.PlaneGeometry(F.z1 - F.z0, F.h), std({ color: 0x1a2026, metalness: 0.9, roughness: 0.06 }), F.x - 0.004, F.h / 2, (F.z0 + F.z1) / 2, g).rotation.y = -Math.PI / 2;
   return g;
+}
+// markierte Scheibe beim Scannen
+export function scheibe() {
+  const g = new T.Group();
+  const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0x59b8ff, transparent: true, opacity: 0.4, side: T.DoubleSide, depthWrite: false }));
+  g.add(m); return g;
 }
 export { materialien };

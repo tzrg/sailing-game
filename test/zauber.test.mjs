@@ -80,6 +80,67 @@ try {
     K.auswerten(0); return K.bodenY; })()`);
   check('Verrauschte Tiefe: Boden stimmt auf 4 cm', Math.abs(r + 1.3) < 0.04, r);
 
+  // Spiegelndes Fenster in der rechten Wand (x = 2,5): dahinter misst das
+  // Testzimmer ein zweites Zimmer, wie ein Handy bei geschlossenem Rollladen
+  r = await lies(page, `({ roh: [...Z.raum.zellen.values()].filter((c) => c.n >= 3 && c.p[0] / c.n > 2.8).length,
+    karte: Z.raum.liste.filter((c) => c.pos[0] > 2.8).length })`);
+  check('Spiegelung hinter der Scheibe fliegt aus der Karte', r.roh > 20 && r.karte === 0, JSON.stringify(r));
+  r = await lies(page, `(() => {
+    // Zimmer 4 x 4 m, eine ganze Seite Glas ohne Rahmen; Rauschen und Kleinkram
+    const bau = (glas) => { const K = new Z.Raumkarte(), w = () => (Math.random() - 0.5) * 0.05;
+      for (let i = 0; i < 12; i++) K.begehe([1 + i * 0.15, 1.1, 2]);
+      for (let i = 0; i < 40000; i++) K.punkt([Math.random() * 8, w(), Math.random() * 4], [w(), 1, w()]);
+      for (let k = 0; k < 14; k++) { const x = Math.random() * 3.6, z = k % 2 ? Math.random() * 0.8 : 3.1 + Math.random() * 0.8;
+        for (let i = 0; i < 300; i++) K.punkt([x + Math.random() * 0.3, 0.25 + w(), z + Math.random() * 0.3], [w(), 1, w()]); }
+      if (glas) K.fenster.push({ a: [4, 1, 0.1], b: [4, 1, 3.9] });
+      return K.auswerten(1.1); };
+    const hinten = (K) => [...Array(12)].flatMap(() => K.verstecke(6, [1, 1.1, 2])).filter((v) => v.pos[0] > 4).length
+      + (K.stellplatz([3, 1.1, 2], 1.8, 0.5)[0] > 4 ? 100 : 0);
+    return { ohne: hinten(bau(false)), mit: hinten(bau(true)) }; })()`);
+  check('Markierte Scheibe: dahinter wird nichts versteckt', r.ohne > 0 && r.mit === 0, JSON.stringify(r));
+  // Echte Zimmer stehen schief zum Handy: 4 x 5 m, vollgestellt, verrauscht,
+  // eine Wand ist zur Hälfte Spiegel (nur Rahmen messbar, dahinter Zimmer)
+  r = await lies(page, `[0, 0.13, 0.4, 0.7, 1.1, 1.5].map((w) => {
+    const K = new Z.Raumkarte(), s = Math.sin(w), c = Math.cos(w), R = Math.random, e = () => (R() - 0.5) * 0.07;
+    const P = (x, y, z, n, k = 1) => K.punkt([x * c + z * s + e(), y + e(), -x * s + z * c + e()], [n[0] * c + n[2] * s + e() * 4, n[1] + e() * 4, -n[0] * s + n[2] * c + e() * 4], k);
+    const zimmer = (x0, v) => {
+      for (let i = 0; i < 14000; i++) P(x0 + v * R() * 4, 0, R() * 5, [0, 1, 0]);
+      for (let i = 0; i < 6000; i++) { P(x0 + v * R() * 4, R() * 2.2, 0, [0, 0, 1]); P(x0 + v * R() * 4, R() * 2.2, 5, [0, 0, -1]); P(x0 + v * 4, R() * 2.2, R() * 5, [-v, 0, 0]); }
+      for (let k = 0; k < 16; k++) { const x = R() * 3.4, z = k % 2 ? R() * 0.9 : 3.6 + R() * 0.9, b = 0.2 + R() * 0.4, h = 0.1 + R() * 0.8;
+        for (let i = 0; i < 260; i++) { P(x0 + v * (x + R() * b), h, z + R() * b, [0, 1, 0]); P(x0 + v * (x + R() * b), R() * h, z, [0, 0, -1]); P(x0 + v * (x + b), R() * h, z + R() * b, [v, 0, 0]); } }
+    };
+    zimmer(0, 1); zimmer(0, -1);
+    for (let i = 0; i < 2500; i++) { P(0, R() * 2.2, R() * 1.3, [1, 0, 0]); P(0, R() * 2.2, 3.7 + R() * 1.3, [1, 0, 0]); }
+    for (let i = 0; i < 14; i++) { const x = 1.2 + i * 0.12, z = 2.5; K.begehe([x * c + z * s, 1.2, -x * s + z * c]); }
+    const t = performance.now(); K.auswerten(1.2); const ms = performance.now() - t;
+    const lokal = (p) => [p[0] * c - p[2] * s, p[0] * s + p[2] * c];
+    const boden = [...K.boden.values()].map((b) => lokal(b.pos));
+    const orte = [...Array(8)].flatMap(() => K.verstecke(6, [2 * c + 2.5 * s, 1.2, -2 * s + 2.5 * c])).map((v) => lokal(v.pos));
+    return { innen: boden.filter((p) => p[0] > 0.1).length, geist: boden.filter((p) => p[0] < -0.3).length, orte: orte.length, falsch: orte.filter((p) => p[0] < 0).length, ms: Math.round(ms) };
+  })`);
+  check('Schiefes, volles Zimmer mit Spiegelwand: Ecken bleiben, Spiegelbild fliegt raus',
+    r.every((e) => e.innen > 1300 && e.geist === 0 && e.orte === 48 && e.falsch === 0), JSON.stringify(r));
+  r = await lies(page, `(() => { const K = new Z.Raumkarte();
+    for (let i = 0; i < 6; i++) K.punkt([0.05, 1.05, -1.05], [0, 0, 1]);
+    const da = K.belegt(0, 10, -11);
+    for (let i = 0; i < 40; i++) K.messung([0.05, 1.05, 0.5], [0.05, 1.05, -3], [0, 0, 1]);
+    return { da, weg: !K.belegt(0, 10, -11) }; })()`);
+  check('Geistermessungen verschwinden, wenn man hindurchsieht', r.da && r.weg, JSON.stringify(r));
+  r = await lies(page, `(() => { const K = new Z.Raumkarte(), R = Math.random;
+    for (let i = 0; i < 90000; i++) K.punkt([R() * 9 - 20, R() * 9, R() * 9], [0, 1, 0]);      // nur Rauschen
+    const voll = K.zellen.size;
+    for (let i = 0; i < 20000; i++) K.punkt([R() * 3, 0.02, R() * 3], [0, 1, 0]);
+    K.auswerten(1.2); return { voll, boden: K.boden.size }; })()`);
+  check('Volle Karte wirft Rauschen weg und lernt weiter', r.voll < 40000 && r.boden > 800, JSON.stringify(r));
+  await page.click('#z-fenster');
+  for (const z of [-0.95, 0.85]) {
+    const q = await stell(page, [2.5, 1.5, z], -Math.PI / 2, 1.2, 1.3);
+    await page.mouse.click(q.x, q.y);
+    await page.evaluate(() => { const Z = window.__zauber; Z.sim.scanT = 0; Z.simSchritt(0.001); });
+  }
+  r = await lies(page, 'Z.raum.fenster');
+  check('Fenster antippen: links und rechts am Rahmen', r.length === 1 && Math.abs(r[0].a[0] - 2.5) < 0.05 && Math.abs(r[0].a[2] - r[0].b[2]) > 1.6, JSON.stringify(r));
+
   /* ---------------------------------------------------------- Tutorial ---- */
   await page.click('#z-fertig');
   const schritt = () => lies(page, 'g.uebung?.schritt');
@@ -192,6 +253,13 @@ try {
   await page.click('#z-tipp');
   r = await lies(page, '!!g.tipp && g.tipp.pos.every(Number.isFinite)');
   check('💡 Tipp zeigt ein Ziel', r);
+  await tick(page, 0.04);
+  r = await lies(page, 'g.tipp.ding ? g.tipp.ding.id : 0');
+  if (r) {
+    await page.click('#z-umzug');
+    r = await lies(page, `Math.min(...Z.raum.weg.map((w) => Math.hypot(w[0] - g.tipp.ding.pos[0], w[2] - g.tipp.ding.pos[2])))`);
+    check('"Ich komm da nicht dran": schwebt nun, wo das Handy schon war', r < 0.01, r);
+  } else check('"Ich komm da nicht dran" wird angeboten', false);
   await page.click('#z-karte');
   await lies(page, 'Z.zeichne()');
   check('🗺️ Karte lässt sich einblenden', await lies(page, 'g.karteAn'));
@@ -321,7 +389,7 @@ try {
         createAnchor: async () => { X.anker++; return { anchorSpace: {}, delete() {} }; },
         getDepthInformation: () => {
           if (!mitTiefe) throw new Error('keine Tiefe');
-          const meter = (u, v) => { const s = schuss([(u * 2 - 1) / P[0], (1 - v * 2) / P[5], -1]); return s ? s.t : 0; };
+          const meter = (u, v) => { const s = schuss([(u * 2 - 1) / P[0], (1 - v * 2) / P[5], -1]); return s ? s.t * (1 + (Math.random() - 0.5) * 0.015) : 0; };
           const data = new Uint16Array(W * H);
           for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data[y * W + x] = meter((x + 0.5) / W, (y + 0.5) / H) * 1000;
           return { width: W, height: H, data: data.buffer, rawValueToMeters: 0.001, getDepthInMeters: meter,

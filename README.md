@@ -347,6 +347,10 @@ Docker-Container deployt.
   zum Mitmachen durchs Greifen, Tragen und Suchen. Gesuchtes **leuchtet**, und
   ein **Heiß/Kalt-Thermometer** (mit Vibration) sagt, ob man näher kommt. Drei
   Stufen, 💡 Tipps, Vorlesen.
+  **Scheiben und Spiegel** täuschen ein zweites Zimmer vor. Dagegen hilft
+  dreierlei: Alles hinter großen Wandflächen fliegt aus der Karte, Fenster
+  lassen sich beim Scannen markieren (🪟), und „🙈 Ich komm da nicht dran“
+  (nach 💡) holt ein Ding dorthin, wo das Handy schon war.
   **Voraussetzung:** Chrome auf Android mit ARCore, HTTPS. Genutzt wird WebXR
   (Flächensuche, Tiefe, Anker, Lichtmessung – alles außer der Flächensuche
   ist optional). Kamerabilder verlassen das Handy nicht. Safari auf dem iPhone
@@ -664,7 +668,7 @@ railway.json
   gezeichnete Darstellung des Ungetüms sowie die Einbindung in
   Navigation, Landing-Page und Highscore-Übersicht.
 
-- **`test/flug.test.mjs`** – Flugsimulator (48 Checks) über den Test-Hook
+- **`test/flug.test.mjs`** – Flugsimulator (55 Checks) über den Test-Hook
   `window.__flug`: Aufbau der Welt (sieben Meshes, ebener Flugplatz über die
   ganze Piste, See und Hügel, Stadt mit Hochhäusern über 150 m), Aerodynamik
   (Auftrieb über den Anstellwinkel samt Abriss, Abrissgeschwindigkeit im

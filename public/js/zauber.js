@@ -110,7 +110,7 @@ export function setzeKamera(m, P) {
   kam = {
     m, P, pos: [m[12], m[13], m[14]], q: qVon(m),
     r: [m[0], m[1], m[2]], u: [m[4], m[5], m[6]], b: [m[8], m[9], m[10]],
-    VP: M4.mul(P, starrInv(m)), roll: 0,
+    VP: M4.mul(P, starrInv(m)), roll: 0, winkel: alt ? Math.acos(clamp(m[8] * alt.b[0] + m[9] * alt.b[1] + m[10] * alt.b[2], -1, 1)) : 0,
   };
   // Drehung des Handys um die Blickachse seit dem letzten Bild
   if (alt) {
@@ -176,7 +176,7 @@ function startScan() {
   Object.assign(game, { phase: 'scan', scanT: 0, phaseT: 0, dinge: [], kulissen: [], plaetze: [],
     haken: [], uebung: null, baum: null, pult: null, buehne: null, paket: null, gehalten: null, tipp: null,
     karteAn: false, funken: [] });
-  scanText = '';
+  scanText = ''; marke = null; $('z-fenster').classList.remove('an');
   aufgabe('📷 Geh langsam durchs Zimmer und zeig mir Boden, Möbel und Wände!');
   hud();
 }
@@ -192,9 +192,46 @@ function werteScan() {
   return f;
 }
 
+// Fenster oder Spiegel von Hand markieren: links und rechts auf den Rahmen tippen
+let marke = null;               // { p: [Punkte], tipp: {x, y} }
+function markiere(an) {
+  marke = an ? { p: [], tipp: null } : null;
+  $('z-fenster').classList.toggle('an', an);
+  if (an) { scanText = 'marke'; aufgabe('🪟 Tipp auf den linken Rand vom Fenster oder Spiegel – auf den Rahmen!'); }
+  else scanText = '';
+}
+// tiefe(x, y): gemessene Weite entlang der Blickachse oder null
+function markeSetzen(tiefe) {
+  if (!marke || !marke.tipp) return;
+  const { x, y } = marke.tipp; marke.tipp = null;
+  const z = tiefe(x, y);
+  if (!(z > 0.2 && z < 6)) { meldung('Das konnte ich nicht messen. Geh etwas näher ran und tipp noch mal.', true); return; }
+  marke.p.push(V3.add(kam.pos, V3.mul(strahl(x, y), z)));
+  ton('pick');
+  if (marke.p.length === 1) { aufgabe('🪟 Und jetzt auf den rechten Rand!'); return; }
+  const [a, b] = marke.p;
+  if (Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.15) { marke.p.pop(); meldung('Die Punkte sind zu nah beieinander.', true); return; }
+  raum.fenster.push({ a, b });
+  markiere(false); werteScan(); ton('buy');
+  meldung('Alles klar, hinter der Scheibe verstecke ich nichts!', true);
+}
+// Etwas Unerreichbares dorthin holen, wo das Kind schon war
+function umziehen() {
+  const d = game.tipp && game.tipp.ding;
+  if (!d || d.zustand === 'gehalten') return;
+  funkeln(d.pos, 10);
+  d.pos = raum.ersatz(kam.pos, [game.baum.pos, game.pult.pos, ...game.dinge.filter((e) => e !== d).map((e) => e.pos)]);
+  d.zustand = 'versteckt'; d.art2 = 'wand'; d.dreh ||= 0;
+  // eine leere Kiste oder Schneewand am alten Platz darf stehen bleiben
+  game.tipp = { pos: d.pos, ding: d, t: 8 };
+  funkeln(d.pos, 20); ton('gold');
+  meldung('Schwupps! Jetzt schwebt es, wo du drankommst.', true);
+}
+
 // Sagt beim Scannen immer genau das an, was noch fehlt
 let scanText = '';
 function scanHilfe() {
+  if (marke) return;
   const f = raum.fortschritt(game.scanT), z = raum.zahl;
   const t = game.scanT < 3 ? null
     : f.anteil >= 0.95 ? '✅ Prima, ich kenne dein Zimmer! Tipp auf „Los geht’s“.'
@@ -396,6 +433,7 @@ const AUFGABEN = {
   ende: () => ['🎅 Frohe Weihnachten!', ''],
 };
 function phase(p) {
+  $('z-umzug').classList.add('hidden');
   game.phase = p; game.phaseT = 0; game.tipp = null;
   aufgabe(...AUFGABEN[p]());
   hud();
@@ -597,6 +635,7 @@ function runter(e) {
   if (zeiger.size === 2) { zwei = zweiFinger(); return; }
   if (zeiger.size > 2 || game.phase === 'start') return;
   const { x, y } = zeiger.get(e.pointerId);
+  if (game.phase === 'scan' && marke) { marke.tipp = { x, y }; return; }
   if (game.phase !== 'scan' && greife(x, y, e.pointerId)) return;
 }
 function bewegt(e) {
@@ -644,10 +683,11 @@ export function update(dt) {
   game.t += dt; game.phaseT += dt;
   zeigeWaerme(dt);
   if (tippT > 0 && (tippT -= dt) <= 0) $('z-meldung').classList.add('hidden');
+  if (game.phase !== 'scan' && game.phase !== 'start') raum.begehe(kam.pos);
   if (game.phase === 'scan') {
     game.scanT += dt;
-    raum.blick(V3.mul(kam.b, -1));
-    if ((netzT -= dt) <= 0) { netzT = 0.3; werteScan(); scanHilfe(); }
+    raum.begehe(kam.pos); raum.blick(V3.mul(kam.b, -1));
+    if ((netzT -= dt) <= 0) { const t = performance.now(); werteScan(); scanHilfe(); netzT = Math.max(0.3, (performance.now() - t) / 100); }
     return;
   }
   const g = game.gehalten;
@@ -704,6 +744,8 @@ export function update(dt) {
   }
   game.funken = game.funken.filter((f) => f.t > 0);
   if (game.tipp && (game.tipp.t -= dt) <= 0) game.tipp = null;
+  const weg = game.phase !== 'ueben' && game.tipp?.ding && ['versteckt', 'liegt'].includes(game.tipp.ding.zustand);
+  $('z-umzug').classList.toggle('hidden', !weg);
 }
 
 /* ---------------------------------------------------------------- Tipp ------ */
@@ -806,7 +848,14 @@ export function zeichne() {
   if (!kam || !R) return;
   R.start(kam, ar ? ar.korr : M4.ident(), { sim: game.sim, bodenY: raum.bodenY ?? kam.pos[1] - 1.3 });
   if (game.sim) R.zeichne('zimmer', M4.ident());
-  if (game.phase === 'scan') R.zeigeKarte();
+  if (game.phase === 'scan') {
+    R.zeigeKarte();
+    for (const f of raum.fenster) {
+      const { n } = raum.scheibe(f), [a, b] = [f.a, f.b].map((p) => V3.add(p, [n[0] * 0.03, 0, n[1] * 0.03]));   // knapp vor dem Glas
+      const l = Math.hypot(b[0] - a[0], b[2] - a[2]), y = (raum.bodenY ?? Math.min(a[1], b[1])) + 1.05;
+      R.zeichne('scheibe', kette(lage([(a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2], gier(Math.atan2(-(b[2] - a[2]), b[0] - a[0]))), skaliere(l, 2.1, 1)), { durch: true });
+    }
+  }
   if (game.phase === 'start' || game.phase === 'scan') { R.ende(); return; }
   const { baum: b, pult: p, buehne: s, paket: g, gehalten: h } = game;
   const zielNr = h && h.ziel, wB = lage(b.pos, gier(b.yaw));
@@ -911,19 +960,30 @@ export function simSchritt(dt) {
   if (game.phase === 'scan' && (sim.scanT -= dt) <= 0) { sim.scanT = 0.05; simScan(); }
 }
 export function simStrahl(o, d) {
-  let best = null;
-  for (const b of Mod.ZIMMER_QUADER) {
-    const t = strahlBox(o, d, b);
-    if (t && (!best || t.t < best.t)) best = t;
-  }
-  return best;
+  const schuss = (a) => {
+    let best = null;
+    for (const b of Mod.ZIMMER_QUADER) {
+      const t = strahlBox(a, d, b);
+      if (t && (!best || t.t < best.t)) best = t;
+    }
+    return best;
+  };
+  const e = schuss(o), F = Mod.ZIMMER.fenster;
+  if (!e) return null;
+  // Die Scheibe spiegelt: gemessen wird das Zimmer noch einmal dahinter
+  const p = V3.add(o, V3.mul(d, e.t));
+  if (Math.abs(p[0] - F.x) > 0.01 || p[1] > F.h || p[2] < F.z0 || p[2] > F.z1) return e;
+  d = [-d[0], d[1], d[2]];
+  const s = schuss(V3.add(p, V3.mul(d, 1e-4)));
+  return s ? { t: e.t + s.t, n: [-s.n[0], s.n[1], s.n[2]] } : e;
 }
 function simScan() {
   const f = flaeche();
   for (let i = 0; i < 160; i++) {
     const d = strahl(Math.random() * f.width, Math.random() * f.height), t = simStrahl(kam.pos, d);
-    if (t && t.t < 5) raum.punkt(V3.add(kam.pos, V3.mul(d, t.t)), t.n);
+    if (t && t.t < 5) raum.messung(kam.pos, V3.add(kam.pos, V3.mul(d, t.t * (1 + (Math.random() - 0.5) * 0.02))), t.n);
   }
+  markeSetzen((x, y) => simStrahl(kam.pos, strahl(x, y))?.t);
 }
 
 /* ------------------------------------------------------- Echtes Zimmer ------ */
@@ -933,17 +993,22 @@ export function tiefenPunkte(info, karte = raum) {
   const f = flaeche(), e = 0.045;
   const pkt = (u, v) => {
     const z = info.getDepthInMeters(u, v);
-    if (!(z > 0.25 && z < 4)) return null;
+    if (!(z > 0.25 && z < 3.6)) return null;
     return { z, p: V3.add(kam.pos, V3.mul(strahl(u * f.width, v * f.height), z)) };
   };
-  for (let i = 0; i < 90; i++) {
+  // in schneller Bewegung ist das Tiefenbild verwischt: lieber auslassen
+  if (kam.winkel > 0.06) return;
+  for (let i = 0; i < 170; i++) {
     const u = 0.04 + Math.random() * 0.87, v = 0.04 + Math.random() * 0.87;
     const a = pkt(u, v), b = pkt(u + e, v), c = pkt(u, v + e);
     if (!a || !b || !c) continue;
     if (Math.abs(a.z - b.z) > a.z * 0.2 || Math.abs(a.z - c.z) > a.z * 0.2) continue;    // Kante
     let n = V3.norm(V3.cross(V3.sub(b.p, a.p), V3.sub(c.p, a.p)));
     if (V3.dot(n, V3.sub(kam.pos, a.p)) < 0) n = V3.mul(n, -1);
-    karte.punkt(a.p, n);
+    // streifende Blicke messen schlecht, nahe Punkte viel genauer als ferne
+    const schraeg = V3.dot(n, V3.norm(V3.sub(kam.pos, a.p)));
+    if (schraeg < 0.12) continue;
+    karte.messung(kam.pos, a.p, n, clamp(2.2 / (a.z * a.z), 0.25, 1.5));
   }
 }
 async function startAR() {
@@ -990,7 +1055,7 @@ function arEnde() {
   document.body.classList.remove('ar');
   game.phase = 'start'; game.gehalten = null; game.karteAn = false; game.uebung = null;
   $('z-ueben').textContent = lsGet('zauber_geuebt') === '1' ? '🎓 Tutorial noch einmal' : '🎓 Tutorial startet nach dem Scan';
-  $('z-hand').classList.add('hidden'); $('z-thermo').classList.add('hidden');
+  $('z-umzug').classList.add('hidden'); $('z-hand').classList.add('hidden'); $('z-thermo').classList.add('hidden');
   $('help').classList.remove('hidden'); $('menu').classList.add('hidden');
   zeigeSammlung(); hud();
 }
@@ -1034,12 +1099,17 @@ function arBild(zeit, frame) {
   }
   R.setTiefe(info);
   if (game.phase === 'scan') {
+    markeSetzen((x, y) => {
+      const f = flaeche(), z = info && info.getDepthInMeters(x / f.width, y / f.height);
+      return z || raum.verdeckt(kam.pos, V3.add(kam.pos, V3.mul(V3.norm(strahl(x, y)), 5)), 0.3, 0) / V3.len(strahl(x, y));
+    });
+    if (kam.winkel / dt > 2.2 && (A.eilig = (A.eilig || 0) + dt) > 0.5) { meldung('Langsamer, sonst sehe ich nichts! 🐢', true); A.eilig = -4; }
     if (info && (A.tiefeT -= dt) <= 0) { A.tiefeT = 0.08; tiefenPunkte(info); }
     for (const q of A.quellen) {
       const h = frame.getHitTestResults(q)[0], hp = h && h.getPose(A.ref);
       if (!hp) continue;
       const m = M4.mul(korrInv, hp.transform.matrix);
-      if (abstand([m[12], m[13], m[14]], kam.pos) < 5) raum.punkt([m[12], m[13], m[14]], [m[4], m[5], m[6]], 3);
+      if (abstand([m[12], m[13], m[14]], kam.pos) < 5) raum.messung(kam.pos, [m[12], m[13], m[14]], [m[4], m[5], m[6]], 3);
     }
   }
   if (!game.pausiert) update(dt);
@@ -1068,7 +1138,7 @@ function init() {
   Sfx.load();
   R = new Grafik($('game'));
   for (const n of ['platz', 'baum', 'stern', 'skulptur', 'leinwand', 'geschenk', 'deckel', 'schleife',
-    'pfeil', 'wuerfel', 'zimmer']) R.vorlage(n, Mod[n]());
+    'pfeil', 'wuerfel', 'scheibe', 'zimmer']) R.vorlage(n, Mod[n]());
   R.vorlage('sternflach', Mod.sternFlach(Mod.SKULPTUR_R));
   for (let n = 3; n <= 6; n++) R.vorlage('pult' + n, Mod.pult(n));
   for (const a of Mod.SCHMUCK_NAMEN) R.vorlage(a, Mod.schmuck(a));
@@ -1116,6 +1186,8 @@ function init() {
   uebenText();
   $('z-nochmal').onclick = () => startSpiel();
   $('z-tipp').onclick = tipp;
+  $('z-umzug').onclick = umziehen;
+  $('z-fenster').onclick = () => markiere(!marke);
   $('z-karte').onclick = () => { game.karteAn = !game.karteAn; $('z-karte').classList.toggle('an', game.karteAn); };
   $('btn-menu').onclick = () => $('menu').classList.remove('hidden');
   $('btn-menu-close').onclick = () => $('menu').classList.add('hidden');
